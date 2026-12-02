@@ -695,6 +695,18 @@ def run_v3(models, df_v2, games_today, ratings_df, state, spreads, bet_params=Be
         box = B.add_box_features(box)
         df = V3.merge_frames(df_v2, box, name_key)
         df = df[df['season'] >= 2024].reset_index(drop=True)
+        # Three-point features for the totals (ThreePoint.py). Failure -> NaN features: v3 totals as before.
+        import ThreePoint as TP
+        tg_paths = None
+        try:
+            seasons_3 = sorted(int(s) for s in df['season'].unique())
+            tg = B.download_box(seasons_3, current_season=CURRENT_SEASON, datasets=('team_game_stats',))
+            tg_paths = {s: tg[('team_game_stats', s)] for s in seasons_3}
+            df = TP.attach(df, tg_paths)
+            print(f"  3-point features attached to {int(df['exp_h_3par'].notna().sum())} of {len(df)} training games")
+        except Exception as e:
+            df = TP.blank(df)
+            print(f"::warning::3-point features unavailable ({type(e).__name__}: {e}); totals use the old features")
         weights, weights_used = compute_weights(df)
         box_model = V3.fit_box_model(df, weights, XGBOOST_PARAMS)
         # v3's own KenPom half: v2's features + Elo, trained exactly like v2's margin model (v2 is unchanged)
@@ -729,6 +741,12 @@ def run_v3(models, df_v2, games_today, ratings_df, state, spreads, bet_params=Be
             for f in PA.FEATURES:
                 Xb[f] = 0.0
             print(f"::warning::player availability unavailable for today ({type(e).__name__}: {e}); using 0")
+        try:
+            Xb = TP.attach_upcoming(Xb, tg_paths[CURRENT_SEASON])
+            print(f"  3-point features attached to {int(Xb['exp_h_3par'].notna().sum())} of {len(Xb)} games today")
+        except Exception as e:
+            Xb = TP.blank(Xb)
+            print(f"::warning::3-point features unavailable for today ({type(e).__name__}: {e})")
         skipped = len(X) - len(Xb)
         if skipped:
             print(f"  {skipped} game(s) skipped — team not in box-score ratings yet")
@@ -755,8 +773,19 @@ def run_v3(models, df_v2, games_today, ratings_df, state, spreads, bet_params=Be
         # v3's own total: 75% KenPom tempo formula + 25% bias-corrected box-score total model.
         # Separate from the margin; any failure here falls back to the KenPom total for this run only.
         kp_tot = Xb['kp_total_est'].values.astype(float)
+        kp_fix_model = None
+        try:      # KenPom total correction (ModelV3.fit_kp_fix): formula calibration + 3-point features
+            kp_fix_model, n_fix = V3.fit_kp_fix(df, weights)
+            fix = V3.kp_fix(kp_fix_model, Xb)
+            kp_tot = kp_tot + fix
+            print(f"  v3 total: KenPom formula correction trained on {n_fix} games; applied to "
+                  f"{int((fix != 0).sum())} of {len(Xb)} games today (mean {fix.mean():+.2f}, "
+                  f"range {fix.min():+.1f} to {fix.max():+.1f} pts)")
+        except Exception as e:
+            kp_fix_model = None
+            print(f"::warning::KenPom total correction model unavailable ({type(e).__name__}: {e}); formula as before")
         try:
-            kp_bias, n_kp = V3.kp_total_bias(df, CURRENT_SEASON)
+            kp_bias, n_kp = V3.kp_total_bias(df, CURRENT_SEASON, kp_fix_model)
             kp_tot = kp_tot - kp_bias
             print(f"  v3 total: KenPom formula scoring-level correction {-kp_bias:+.2f} pts "
                   f"(last {V3.KP_TOTAL_BIAS_DAYS} days, {n_kp} games, shrunk)")
@@ -777,7 +806,7 @@ def run_v3(models, df_v2, games_today, ratings_df, state, spreads, bet_params=Be
         try:
             conn = db_connect(); cur = conn.cursor()
             halves = V3.load_halves(cur); cur.close(); conn.close()
-            h1 = V3.fit_h1(df, halves, compute_weights, XGBOOST_PARAMS, TOTAL_FEATURES)
+            h1 = V3.fit_h1(df, halves, compute_weights, XGBOOST_PARAMS, TOTAL_FEATURES + V3.THREE_FEATURES)
             h1_home, h1_away = V3.predict_h1(h1, Xb, blended, v3_tot)
             print(f"  1H: margin x{h1['margin_share']:.3f}, scoring x{h1['total_share']:.3f} "
                   f"(measured on {h1['n']} games with first-half scores)")

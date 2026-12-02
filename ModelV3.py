@@ -82,10 +82,42 @@ def add_availability(m, verbose=True):
 # v3's own total: blend the KenPom tempo-formula total with a box-score total model (our pace + efficiency),
 # the same 25/75 pattern as the margin. The box total runs high this season, so its bias on this season's
 # graded games is measured each run and subtracted. The margin is unaffected (separate prediction).
+import ThreePoint as TP
+THREE_FEATURES = TP.FEATURES     # 3PA rate + 3P% luck (Dec 2 2026; see ThreePoint.py)
 BOX_TOTAL_FEATURES = ['box_total_est', 'exp_poss', 'exp_h_eff', 'exp_a_eff', 'mu_eff', 'home_court', 'box_min_gp'] \
-                     + FOUR_FACTOR_FEATURES      # 'box ML total + 4F' in EvaluateBoxModel.py
+                     + FOUR_FACTOR_FEATURES + THREE_FEATURES   # 'box ML total + 4F' in EvaluateBoxModel.py, + 3pt
 BOX_TOTAL_SHARE = 0.25
 TOTAL_BIAS_DAYS = 30
+
+# KenPom total correction (Dec 2 2026): the tempo formula is too extreme (about +5 too low on 120-135 totals,
+# -2 too high on 155+) and knows nothing about three-point volume or shooting luck. A ridge regression on
+# (actual - formula) fixes both; the scoring-level bias correction below then runs on the corrected total.
+# Honest backtest with ThreePoint features: see ThreePoint.py (full total RMSE -0.15 / -0.11).
+KP_FIX_FEATURES = THREE_FEATURES + ['kp_total_est', 'poss_est', 'home_court', 'min_games_played']
+
+
+def fit_kp_fix(df, weights):
+    """Ridge model of (actual total - KenPom formula total) on rows with every KP_FIX_FEATURES value."""
+    from sklearn.linear_model import Ridge
+    from sklearn.pipeline import make_pipeline
+    from sklearn.preprocessing import StandardScaler
+    ok = df[KP_FIX_FEATURES + ['total']].notna().all(axis=1).values
+    d = df.loc[ok]
+    m = make_pipeline(StandardScaler(), Ridge(alpha=1.0))
+    m.fit(d[KP_FIX_FEATURES].astype(float), (d['total'] - d['kp_total_est']).astype(float),
+          ridge__sample_weight=np.asarray(weights)[ok])
+    return m, int(ok.sum())
+
+
+def kp_fix(model, X):
+    """Correction (points) to add to the KenPom formula total; 0 where a feature is missing or no model."""
+    out = np.zeros(len(X))
+    if model is None:
+        return out
+    ok = X[KP_FIX_FEATURES].notna().all(axis=1).values
+    if ok.any():
+        out[ok] = model.predict(X.loc[ok, KP_FIX_FEATURES].astype(float))
+    return out
 
 
 def fit_box_total_model(df, weights, xgb_params):
@@ -111,14 +143,15 @@ KP_TOTAL_BIAS_DAYS = 14
 KP_TOTAL_BIAS_SHRINK = 100
 
 
-def kp_total_bias(df, current_season):
-    """Shrunk mean (KenPom formula total - actual) on this season's last KP_TOTAL_BIAS_DAYS days, and n."""
+def kp_total_bias(df, current_season, fix_model=None):
+    """Shrunk mean (KenPom formula total [+ correction] - actual) on this season's last KP_TOTAL_BIAS_DAYS days, and n."""
     cur = df[(df['season'] == current_season)].dropna(subset=['kp_total_est', 'total'])
     if cur.empty:
         return 0.0, 0
     cur = cur[cur['game_date'] >= cur['game_date'].max() - pd.Timedelta(days=KP_TOTAL_BIAS_DAYS)]
     n = len(cur)
-    raw = float(np.mean(cur['kp_total_est'].values.astype(float) - cur['total'].values.astype(float)))
+    est = cur['kp_total_est'].values.astype(float) + kp_fix(fix_model, cur)
+    raw = float(np.mean(est - cur['total'].values.astype(float)))
     return raw * n / (n + KP_TOTAL_BIAS_SHRINK), n
 
 
