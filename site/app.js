@@ -357,7 +357,7 @@ function renderPicks() {
         <span class="mut num">${plays.length} · ${nAts} ATS · ${nOu} O/U</span><span class="caret">▾</span></summary>
       <div class="play-list">${plays.map(({ g, mk, b }) => `<button class="play-row" data-card="${cardId(g)}">
         <span class="tag mk-${mk}">${MARKETS[mk].label}</span>
-        <span class="pr-main"><span class="pr-pick">${esc(shortPick(g, mk, b))}</span>
+        <span class="pr-main"><span class="pr-pick">${esc(shortPick(g, mk, b))} ${pickChip(g, mk)}</span>
           <span class="pr-sub">${esc(etTime(g.time).replace(' ET', ''))} · ${esc(shortName(g.away))} ${g.neutral ? 'vs' : '@'} ${esc(shortName(g.home))}</span></span>
         <span class="pr-prob num">${fmt(b.prob * 100, 0)}%</span></button>`).join('')}</div></details>` : '';
   $app.innerHTML = `
