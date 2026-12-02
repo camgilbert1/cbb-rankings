@@ -267,6 +267,16 @@ function gcMarket(rows, foot = '') {
     }).join('')}${foot}</div>`;
 }
 
+/* Players v3's availability feature treated as out (missed the team's last game; 8%+ of team points).
+   Built by BuildSite.add_out_tags from games before the game date, so it shows what the model ran with. */
+function outTag(g) {
+  if (!g.out) return '';
+  const who = p => `${esc(p.name)} <span class="num">${fmt(p.ppg)}</span> ppg (${p.pct}%)${p.reason ? ` <span class="why">· ${esc(p.reason)}</span>` : ''}`;
+  const rows = ['away', 'home'].filter(s => g.out[s] && g.out[s].length)
+    .map(s => `<div><b>${esc(shortName(g[s]))}:</b> ${g.out[s].map(who).join(', ')}</div>`).join('');
+  return rows ? `<div class="gc-out"><div class="h">Model ran with these players out</div>${rows}</div>` : '';
+}
+
 function gameCard(g, showDate = false) {
   const v3 = g[OFFICIAL], bet = betOf(g, OFFICIAL), ouBet = betOf(g, OFFICIAL, 'ou');
   const hasPred = v3 && has(v3.home);
@@ -305,7 +315,7 @@ function gameCard(g, showDate = false) {
   }
   return `<div class="card${bet || ouBet ? ' official' : ''}" id="${cardId(g)}"><div class="card-top">${cardTop(g, showDate)}</div>
     ${gcTeams(g, 'Projected score', hasPred ? v3.away : null, hasPred ? v3.home : null, bet ? bet.side === 'home' : null)}
-    ${body}${banner}${breakdown}</div>`;
+    ${body}${outTag(g)}${banner}${breakdown}</div>`;
 }
 
 /* Date pickers on Picks and 1H show only the 3 most recent days (today and the two before).
@@ -427,7 +437,7 @@ function h1Card(g, showDate = false) {
         ${has(g.spread) ? ` · market ${esc(shortName(g.home))} ${fmtLine(g.spread)}` : ''}${has(g.total_line) ? ` · O/U ${fmt(g.total_line)}` : ''}</div></details>` : '';
   return `<div class="card${p ? ' h1-edge' : ''}" id="${cardId(g)}"><div class="card-top">${cardTop(g, showDate)}</div>
     ${gcTeams(g, 'Projected 1H score', ok ? v3.h1_away : null, ok ? v3.h1_home : null)}
-    ${body}${banner}${full}</div>`;
+    ${body}${outTag(g)}${banner}${full}</div>`;
 }
 
 /* Official 1H O/U pick (1H tab only; nothing else bets on it). Chance the lean is right =

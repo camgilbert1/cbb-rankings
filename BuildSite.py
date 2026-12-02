@@ -321,6 +321,29 @@ def build_games(t, key2id, id2name, neutral, finals, slates):
     return sorted(games.values(), key=lambda g: (g['date'], g['time'] or '', g['home']['name']))
 
 
+def add_out_tags(games, dates):
+    """g['out'] = {'home': [...], 'away': [...]}: rotation players (8%+ of team points) who missed the team's
+    last game before the game date, i.e. who v3's player-availability feature treated as out. Display only."""
+    try:
+        import PlayerAvailability as PA
+        path = B.download_box([T.CURRENT_SEASON], current_season=T.CURRENT_SEASON,
+                              datasets=('player_game_logs',))[('player_game_logs', T.CURRENT_SEASON)]
+        n = 0
+        for d in dates:
+            tags = PA.out_tags(path, d)
+            for g in games:
+                if g['date'] != d:
+                    continue
+                o = {s: tags.get(g[s]['id']) for s in ('home', 'away') if g[s].get('id') is not None}
+                o = {s: v for s, v in o.items() if v}
+                if o:
+                    g['out'] = o
+                    n += 1
+        print(f"  player-out tags on {n} games")
+    except Exception as e:
+        print(f"::warning::player-out tags unavailable ({type(e).__name__}: {e})")
+
+
 def main():
     print("Building website data...")
     os.makedirs(OUT, exist_ok=True)
@@ -342,6 +365,7 @@ def main():
     yesterday = (now - timedelta(days=1)).strftime('%Y-%m-%d')
     slates = espn_slate(today) + espn_slate(yesterday)
     games = build_games(t, key2id, id2name, neutral, finals, slates)
+    add_out_tags(games, [yesterday, today])
 
     v3_dates = sorted(set(t['ml'].loc[t['ml']['model_family'] == 'v3', 'game_date']))
     meta = {'generated_at': now.isoformat(), 'today': today, 'season': T.CURRENT_SEASON,

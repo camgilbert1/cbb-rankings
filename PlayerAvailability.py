@@ -60,6 +60,43 @@ def season_values(path):
     return per_game, upcoming
 
 
+def out_tags(path, before, min_share=0.08):
+    """For the website: {team_id: [players the model treats as out]} for games on date `before`, using only
+    games before that date (what the model saw). A player is listed when he is in the rotation (same rule as
+    the feature), did not play the team's last game, and averages >= min_share of the team's points.
+    Each entry: {'name', 'ppg', 'pct' (share of team points), 'reason' (ESPN DNP note or None)}."""
+    x = pd.read_parquet(path, columns=COLS + ['player_name', 'dnp_reason'])
+    x['game_date'] = pd.to_datetime(x['game_date'])
+    x = x[x['game_date'] < pd.Timestamp(before)]
+    x['played'] = ~x['did_not_play'].fillna(False).astype(bool) & (x['minutes'].fillna(0) > 0)
+    out = {}
+    for tid, tg in x.groupby('team_id', sort=False):
+        mins = tg.groupby('game_id')['minutes'].apply(lambda v: v.fillna(0).sum())
+        real = mins[mins > 0].index                       # games with a box score (empty ones skipped)
+        tg = tg[tg['game_id'].isin(real)]
+        if tg.empty:
+            continue
+        last = tg.sort_values(['game_date', 'game_id'])['game_id'].iloc[-1]
+        team_ppg = tg[tg['played']].groupby('game_id')['points'].sum().mean()
+        lst = []
+        for pid, p in tg.groupby('player_id'):
+            pl = p[p['played']]
+            if len(pl) < ROT_GAMES or pl['minutes'].mean() < ROT_MIN:
+                continue
+            if ((p['game_id'] == last) & p['played']).any():
+                continue
+            ppg = float(pl['points'].fillna(0).mean())
+            pct = ppg / team_ppg if team_ppg else 0.0
+            if pct < min_share:
+                continue
+            why = p.loc[p['game_id'] == last, 'dnp_reason'].dropna()
+            lst.append({'name': str(pl['player_name'].iloc[-1]), 'ppg': round(ppg, 1), 'pct': round(100 * pct),
+                        'reason': str(why.iloc[0]) if len(why) and str(why.iloc[0]).strip() else None})
+        if lst:
+            out[int(tid)] = sorted(lst, key=lambda d: -d['ppg'])
+    return out
+
+
 def attach(m, paths):
     """Add FEATURES to a v3 frame (needs season, game_id, home_team_id, away_team_id). paths: {season: logs path}.
     Games without player logs get 0 (no change)."""
