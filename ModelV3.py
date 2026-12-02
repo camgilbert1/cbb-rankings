@@ -167,6 +167,23 @@ def fit_box_model(df, weights, xgb_params):
     return m
 
 
+# Torvik third opinion (Dec 2026): v3 margin = (1 - TORVIK_SHARE) x [box/KenPom blend] + TORVIK_SHARE x a margin model
+# on Torvik's ratings as of the day before each game (TorvikRatings.py). Honest backtest (test 2025-26 and 2024-25,
+# day-before Torvik): margin RMSE 11.418 -> 11.395 pooled, better in both seasons and most in Nov-Dec. Totals unchanged
+# (adding Torvik to the total moved it < 0.01). Games without Torvik for both teams keep the blend as is.
+TORVIK_SHARE = 0.20
+TV_MODEL_FEATURES = ['tv_em_diff', 'tv_oe_m', 'tv_de_m', 'tv_b_diff', 'tv_poss', 'tv_margin_est', 'tv_total_est',
+                     'home_court', 'home_rest', 'away_rest', 'min_games_played']
+
+
+def fit_torvik_model(df, weights, xgb_params):
+    """Margin model on Torvik features; trained only on games with Torvik for both teams."""
+    ok = df['tv_em_diff'].notna().values
+    m = XGBRegressor(**xgb_params)
+    m.fit(df.loc[ok, TV_MODEL_FEATURES], df.loc[ok, 'margin'], sample_weight=np.asarray(weights)[ok])
+    return m, int(ok.sum())
+
+
 TRUST_BINS = [(0, 2), (3, 5), (6, 9), (10, 14), (15, 20), (21, 999)]   # games played by the less-experienced team
 TRUST_MIN_GAMES = 200                                                  # per bin; fewer -> BOX_SHARE_DEFAULT
 

@@ -737,6 +737,21 @@ def run_v3(models, df_v2, games_today, ratings_df, state, spreads, bet_params=Be
         share = trust(Xb['box_min_gp'].values)
         blended = share * bx + (1 - share) * kp
 
+        # Torvik third opinion on the margin (ModelV3.TORVIK_SHARE). Any failure keeps the box/KenPom blend this run.
+        try:
+            import TorvikRatings as TV
+            conn = db_connect(); cur = conn.cursor()
+            tv = TV.load(cur); cur.close(); conn.close()
+            tv_model, n_tv = V3.fit_torvik_model(TV.add_features(df, tv), weights, XGBOOST_PARAMS)
+            Xt = TV.add_features(Xb.assign(game_date=pd.Timestamp(datetime.now(EASTERN).date()), season=CURRENT_SEASON), tv)
+            has_tv = Xt['tv_em_diff'].notna().values
+            tv_m = tv_model.predict(Xt[V3.TV_MODEL_FEATURES])
+            blended = np.where(has_tv, (1 - V3.TORVIK_SHARE) * blended + V3.TORVIK_SHARE * tv_m, blended)
+            print(f"  Torvik: {V3.TORVIK_SHARE:.0%} of the margin from a Torvik model (trained on {n_tv} games, ratings "
+                  f"through {tv['snap'].max().date()}); applied to {int(has_tv.sum())} of {len(Xb)} games")
+        except Exception as e:
+            print(f"::warning::Torvik unavailable ({type(e).__name__}: {e}); v3 margin uses box + KenPom only this run")
+
         # v3's own total: 75% KenPom tempo formula + 25% bias-corrected box-score total model.
         # Separate from the margin; any failure here falls back to the KenPom total for this run only.
         kp_tot = Xb['kp_total_est'].values.astype(float)

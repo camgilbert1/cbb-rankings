@@ -65,6 +65,15 @@ jobs:
           DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
         run: python CBBDRatings.py
 
+      - name: Snapshot Torvik ratings (published CSV, 1 download/day)
+        timeout-minutes: 5
+        continue-on-error: true
+        env:
+          DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
+          DATABRICKS_HTTP_PATH: ${{ secrets.DATABRICKS_HTTP_PATH }}
+          DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
+        run: python TorvikRatings.py
+
       - name: Generate game predictions
         timeout-minutes: 20
         env:
