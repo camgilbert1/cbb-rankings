@@ -51,6 +51,8 @@ def season_values(path):
         for (_, gid), gg in tg.groupby(['game_date', 'game_id'], sort=True):
             per_game[(gid, tid)] = _change(tot, last, n)
             played = gg[gg.played]
+            if played.empty:        # box score missing (0 minutes for everyone): no data, not "nobody played"
+                continue
             for r in played.itertuples(index=False):
                 v = tot.setdefault(r.player_id, [0, 0.0, 0.0]); v[0] += 1; v[1] += r.minutes; v[2] += r.gs
             last, n = set(played['player_id']), n + 1

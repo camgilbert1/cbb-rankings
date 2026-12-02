@@ -89,7 +89,137 @@ def download_box(seasons, current_season=None, datasets=('games', 'team_game_sta
                 with open(p, 'wb') as fh:
                     fh.write(r.content)
             paths[(ds, s)] = p
+    if current_season in seasons:
+        try:
+            repair_from_espn(paths, current_season)
+        except Exception as e:                       # never break the run; empty games stay empty (and skipped)
+            print(f"  ⚠️ ESPN box-score repair skipped: {e}")
     return paths
+
+
+# =============================================================================
+# REPAIR: games the feed saved with a final score but no box score
+# =============================================================================
+# The feed sometimes captures a game before ESPN fills in its stats and never goes back (Nov 27 2026:
+# Northeastern-Northwestern and Penn State-Mississippi State had 0 player minutes and blank team stats).
+# Those games are re-read from ESPN's box score and patched into the cached Parquet files.
+
+ESPN_SUMMARY = 'https://site.api.espn.com/apis/site/v2/sports/basketball/mens-college-basketball/summary'
+_PLAYER_LABELS = {'PTS': 'points', 'REB': 'rebounds', 'AST': 'assists', 'TO': 'turnovers', 'STL': 'steals',
+                  'BLK': 'blocks', 'OREB': 'off_rebounds', 'DREB': 'def_rebounds', 'PF': 'fouls'}
+_TEAM_STATS = {'assists': 'assists', 'steals': 'steals', 'blocks': 'blocks', 'turnovers': 'turnovers',
+               'offensiveRebounds': 'off_rebounds', 'defensiveRebounds': 'def_rebounds', 'fouls': 'fouls',
+               'fastBreakPoints': 'fast_break_points', 'pointsInPaint': 'points_in_paint',
+               'turnoverPoints': 'points_off_turnovers'}
+_SPLITS = {'fieldGoalsMade-fieldGoalsAttempted': ('fg_made', 'fg_att'),
+           'threePointFieldGoalsMade-threePointFieldGoalsAttempted': ('fg3_made', 'fg3_att'),
+           'freeThrowsMade-freeThrowsAttempted': ('ft_made', 'ft_att')}
+
+
+def _num(v):
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return np.nan
+
+
+def espn_box(game_id):
+    """{team_id: {'team': {col: value}, 'players': {player_id: {col: value}}}} from ESPN, or None if no box yet."""
+    r = requests.get(ESPN_SUMMARY, params={'event': int(game_id)}, timeout=30)
+    r.raise_for_status()
+    box = r.json().get('boxscore', {})
+    out = {}
+    for tm in box.get('players', []):
+        st = (tm.get('statistics') or [{}])[0]
+        labels, players = st.get('labels', []), {}
+        for a in st.get('athletes', []):
+            row = {'did_not_play': bool(a.get('didNotPlay')), 'dnp_reason': a.get('reason'), 'minutes': 0.0}
+            for lab, val in zip(labels, a.get('stats') or []):
+                if lab == 'MIN':
+                    row['minutes'] = _num(val)
+                elif lab in _PLAYER_LABELS:
+                    row[_PLAYER_LABELS[lab]] = _num(val)
+                elif lab in ('FG', '3PT', 'FT') and '-' in str(val):
+                    m, att = str(val).split('-')
+                    pre = {'FG': 'fg', '3PT': 'fg3', 'FT': 'ft'}[lab]
+                    row[f'{pre}_made'], row[f'{pre}_att'] = _num(m), _num(att)
+            players[int(a['athlete']['id'])] = row
+        out[int(tm['team']['id'])] = {'players': players, 'team': {}}
+    for tm in box.get('teams', []):
+        tid, row = int(tm['team']['id']), {}
+        for s in tm.get('statistics', []):
+            name, val = s.get('name'), s.get('displayValue')
+            if name in _SPLITS and '-' in str(val):
+                m, att = str(val).split('-')
+                row[_SPLITS[name][0]], row[_SPLITS[name][1]] = _num(m), _num(att)
+            elif name in _TEAM_STATS:
+                row[_TEAM_STATS[name]] = _num(val)
+        out.setdefault(tid, {'players': {}, 'team': {}})['team'] = row
+    has_minutes = any(p['minutes'] > 0 for t in out.values() for p in t['players'].values())
+    return out if has_minutes and all(t['team'].get('fg_att', 0) > 0 for t in out.values()) else None
+
+
+def _possessions(t):
+    """Basketball-Reference possessions, averaged over both teams (matches the feed's column exactly)."""
+    def half(fg, fga, fta, orb, opp_drb, tov):
+        return fga + 0.4 * fta - 1.07 * (orb / (orb + opp_drb)) * (fga - fg) + tov
+    a = half(t['fg_made'], t['fg_att'], t['ft_att'], t['off_rebounds'], t['opponent_def_rebounds'], t['turnovers'])
+    b = half(t['opponent_fg_made'], t['opponent_fg_att'], t['opponent_ft_att'], t['opponent_off_rebounds'],
+             t['def_rebounds'], t['opponent_turnovers'])
+    return ((a + b) / 2).round(2)
+
+
+def repair_from_espn(paths, season):
+    """Patch current-season games that have a final score but no box score (player minutes all 0 / blank team
+    stats) from ESPN, in the cached Parquet files. Games ESPN can't fill stay as they are."""
+    pk, tk = ('player_game_logs', season), ('team_game_stats', season)
+    logs = pd.read_parquet(paths[pk]) if pk in paths else None
+    team = pd.read_parquet(paths[tk]) if tk in paths else None
+    bad = set()
+    if logs is not None:
+        mins = logs.groupby(['game_id', 'team_id'])['minutes'].apply(lambda v: v.fillna(0).sum())
+        bad |= set(mins[mins == 0].index.get_level_values('game_id'))
+    if team is not None:
+        bad |= set(team.loc[team['fg_att'].isna() | team['possessions'].isna(), 'game_id'])
+    if not bad:
+        return
+    fixed = []
+    for gid in sorted(bad):
+        try:
+            box = espn_box(gid)
+        except Exception as e:
+            print(f"  ⚠️ ESPN box score for game {gid} unavailable: {e}")
+            continue
+        if box is None:
+            continue
+        if logs is not None:
+            for tid, tb in box.items():
+                for pid, row in tb['players'].items():
+                    m = (logs['game_id'] == gid) & (logs['team_id'] == tid) & (logs['player_id'] == pid)
+                    for c, v in row.items():
+                        if c in logs.columns and m.any():
+                            if pd.api.types.is_integer_dtype(logs[c]):
+                                v = 0 if pd.isna(v) else int(v)
+                            logs.loc[m, c] = v
+        if team is not None:
+            for tid, tb in box.items():
+                me, op = (team['game_id'] == gid) & (team['team_id'] == tid), \
+                         (team['game_id'] == gid) & (team['opponent_id'] == tid)
+                for c, v in tb['team'].items():
+                    if c in team.columns:
+                        team.loc[me, c] = v
+                    if f'opponent_{c}' in team.columns:
+                        team.loc[op, f'opponent_{c}'] = v
+            g = team['game_id'] == gid
+            team.loc[g, 'possessions'] = _possessions(team[g]).values
+            team.loc[g, 'opponent_possessions'] = team.loc[g, 'possessions'].values
+        fixed.append(gid)
+    if fixed:
+        if logs is not None:
+            logs.to_parquet(paths[pk], index=False)
+        if team is not None:
+            team.to_parquet(paths[tk], index=False)
+        print(f"  Box scores filled from ESPN for {len(fixed)} game(s) the feed had empty: {fixed}")
 
 
 def load_season(season, paths):
