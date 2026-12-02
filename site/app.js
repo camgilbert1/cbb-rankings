@@ -585,7 +585,7 @@ function h1PlaysBar(day, ui) {
     <div class="play-list">${plays.map(({ g, p }) => `<button class="play-row" data-card="${cardId(g)}">
       <span class="tag mk-ou">1H O/U</span>
       <span class="pr-main"><span class="pr-pick">${p.over ? 'OVER' : 'UNDER'} ${fmt(p.line, 1)} ${pickChip(g, 'h1')}</span>
-        <span class="pr-sub">${esc(etTime(g.time).replace(' ET', ''))} · ${esc(shortName(g.away))} ${g.neutral ? 'vs' : '@'} ${esc(shortName(g.home))}</span></span>
+        <span class="pr-sub">${esc(etTime(g.time).replace(' ET', ''))} · ${esc(shortName(g.away))} ${g.neutral ? 'vs' : '@'} ${esc(shortName(g.home))} · ${esc(p.src === 'consensus' ? 'Consensus' : p.src)}</span></span>
       <span class="pr-prob num">${fmt(p.prob * 100, 0)}%</span></button>`).join('')}</div></details>`;
 }
 
