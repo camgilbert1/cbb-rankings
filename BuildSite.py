@@ -391,7 +391,8 @@ def bust_cache(version):
     import re
     path = os.path.join(os.path.dirname(OUT), 'index.html')
     html = open(path, encoding='utf-8').read()
-    html = re.sub(r'(href="styles\.css)(\?v=[^"]*)?"', rf'\1?v={version}"', html)
+    # every local stylesheet (styles.css plus any theme such as christmas.css), not Google Fonts
+    html = re.sub(r'(href="(?!https?:)[^"?]+\.css)(\?v=[^"]*)?"', rf'\1?v={version}"', html)
     html = re.sub(r'(src="app\.js)(\?v=[^"]*)?"', rf'\1?v={version}"', html)
     open(path, 'w', encoding='utf-8', newline='\n').write(html)
     print(f"  cache-busted index.html assets (v={version})")
