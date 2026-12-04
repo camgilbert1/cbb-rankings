@@ -572,10 +572,11 @@ def fetch_todays_games():
 def upcoming_feature_rows(games, ratings_df, state):
     """Feature rows for upcoming games, using current KenPom ratings and end-of-data schedule state."""
     today = pd.Timestamp(datetime.now(EASTERN).date())
-    rows = []
+    rows, cache = [], {}
+    look = lambda name: cache[name] if name in cache else cache.setdefault(name, team_ratings(name, ratings_df))
     for game in games:
-        h = team_ratings(game['home_team'], ratings_df)
-        a = team_ratings(game['away_team'], ratings_df)
+        h = look(game['home_team'])     # cached per team: the v3 team ratings feed ~130k games through here
+        a = look(game['away_team'])
         if h['adj_em'] is None or a['adj_em'] is None:
             missing = game['home_team'] if h['adj_em'] is None else game['away_team']
             print(f"  SKIP (no KenPom match): {game['away_team']} @ {game['home_team']}  — unmatched: {missing}")
@@ -723,106 +724,218 @@ def run_v3(models, df_v2, games_today, ratings_df, state, spreads, bet_params=Be
             print(f"  (could not write box ratings for the site: {e})")
 
         import Elo
-        X = upcoming_feature_rows(games_today, ratings_df, state)
-        if X.empty:
-            return []
-        X[Elo.FEATURE] = [Elo.upcoming(ELO_STATE, CURRENT_SEASON, name_key(r['home_team']), name_key(r['away_team']),
-                                       bool(r.get('neutral_site', False))) for r in X.to_dict('records')]
-        Xb = B.upcoming_rows(X.to_dict('records'), bstate)
-        if Xb.empty:
-            return []
         import PlayerAvailability as PA
-        try:      # who sat each team's most recent game vs. who usually plays (0 = no change on failure)
-            logs = B.download_box([CURRENT_SEASON], current_season=CURRENT_SEASON, datasets=('player_game_logs',))
-            Xb = PA.attach_upcoming(Xb, logs[('player_game_logs', CURRENT_SEASON)])
-            big = Xb.loc[Xb[['home_chg_gs_last', 'away_chg_gs_last']].abs().max(axis=1) >= 8]
-            print(f"  Player availability attached; {len(big)} game(s) with a big lineup change since the last game")
-        except Exception as e:
-            for f in PA.FEATURES:
-                Xb[f] = 0.0
-            print(f"::warning::player availability unavailable for today ({type(e).__name__}: {e}); using 0")
-        try:
-            Xb = TP.attach_upcoming(Xb, tg_paths[CURRENT_SEASON])
-            print(f"  3-point features attached to {int(Xb['exp_h_3par'].notna().sum())} of {len(Xb)} games today")
-        except Exception as e:
-            Xb = TP.blank(Xb)
-            print(f"::warning::3-point features unavailable for today ({type(e).__name__}: {e})")
-        skipped = len(X) - len(Xb)
-        if skipped:
-            print(f"  {skipped} game(s) skipped — team not in box-score ratings yet")
-        kp = kp_model.predict(Xb[kp_features])
-        bx = box_model.predict(Xb[V3.BOX_FEATURES])
-        share = trust(Xb['box_min_gp'].values)
-        blended = share * bx + (1 - share) * kp
+        today_ts = pd.Timestamp(datetime.now(EASTERN).date())
 
-        # Torvik third opinion on the margin (ModelV3.TORVIK_SHARE). Any failure keeps the box/KenPom blend this run.
-        try:
+        # ---- fit v3's optional parts once; each one that fails is skipped this run (same fallbacks as before) ----
+        tv = tv_model = None
+        try:      # Torvik third opinion on the margin (ModelV3.TORVIK_SHARE)
             import TorvikRatings as TV
             conn = db_connect(); cur = conn.cursor()
             tv = TV.load(cur); cur.close(); conn.close()
             tv_model, n_tv = V3.fit_torvik_model(TV.add_features(df, tv), weights, XGBOOST_PARAMS)
-            Xt = TV.add_features(Xb.assign(game_date=pd.Timestamp(datetime.now(EASTERN).date()), season=CURRENT_SEASON), tv)
-            has_tv = Xt['tv_em_diff'].notna().values
-            tv_m = tv_model.predict(Xt[V3.TV_MODEL_FEATURES])
-            blended = np.where(has_tv, (1 - V3.TORVIK_SHARE) * blended + V3.TORVIK_SHARE * tv_m, blended)
             print(f"  Torvik: {V3.TORVIK_SHARE:.0%} of the margin from a Torvik model (trained on {n_tv} games, ratings "
-                  f"through {tv['snap'].max().date()}); applied to {int(has_tv.sum())} of {len(Xb)} games")
+                  f"through {tv['snap'].max().date()})")
         except Exception as e:
+            tv_model = None
             print(f"::warning::Torvik unavailable ({type(e).__name__}: {e}); v3 margin uses box + KenPom only this run")
-
-        # v3's own total: 75% KenPom tempo formula + 25% bias-corrected box-score total model.
-        # Separate from the margin; any failure here falls back to the KenPom total for this run only.
-        kp_tot = Xb['kp_total_est'].values.astype(float)
         kp_fix_model = None
         try:      # KenPom total correction (ModelV3.fit_kp_fix): formula calibration + 3-point features
             kp_fix_model, n_fix = V3.fit_kp_fix(df, weights)
-            fix = V3.kp_fix(kp_fix_model, Xb)
-            kp_tot = kp_tot + fix
-            print(f"  v3 total: KenPom formula correction trained on {n_fix} games; applied to "
-                  f"{int((fix != 0).sum())} of {len(Xb)} games today (mean {fix.mean():+.2f}, "
-                  f"range {fix.min():+.1f} to {fix.max():+.1f} pts)")
+            print(f"  v3 total: KenPom formula correction trained on {n_fix} games")
         except Exception as e:
             kp_fix_model = None
             print(f"::warning::KenPom total correction model unavailable ({type(e).__name__}: {e}); formula as before")
+        kp_bias = 0.0
         try:
             kp_bias, n_kp = V3.kp_total_bias(df, CURRENT_SEASON, kp_fix_model)
-            kp_tot = kp_tot - kp_bias
             print(f"  v3 total: KenPom formula scoring-level correction {-kp_bias:+.2f} pts "
                   f"(last {V3.KP_TOTAL_BIAS_DAYS} days, {n_kp} games, shrunk)")
         except Exception as e:
+            kp_bias = 0.0
             print(f"::warning::KenPom total correction unavailable ({type(e).__name__}: {e}); uncorrected this run")
+        total_model, bias = None, 0.0
         try:
             total_model = V3.fit_box_total_model(df, weights, XGBOOST_PARAMS)
             bias, n_bias = V3.total_bias(total_model, df, CURRENT_SEASON)
-            box_tot = total_model.predict(Xb[V3.BOX_TOTAL_FEATURES]) - bias
-            v3_tot = V3.BOX_TOTAL_SHARE * box_tot + (1 - V3.BOX_TOTAL_SHARE) * kp_tot
             print(f"  v3 total: {1 - V3.BOX_TOTAL_SHARE:.0%} KenPom formula + {V3.BOX_TOTAL_SHARE:.0%} box-score total "
                   f"(box bias {bias:+.2f} pts on {n_bias} recent games, subtracted)")
         except Exception as e:
-            box_tot, v3_tot = [None] * len(Xb), kp_tot
+            total_model = None
             print(f"::warning::v3 own total unavailable ({type(e).__name__}: {e}); using the KenPom total this run")
-        # First-half scores for the 1H tab (display only, no bets). Any failure leaves them blank this run.
-        h1_home = h1_away = [None] * len(Xb)
+
+        def v3_predict(games, quiet=False, neutral=False):
+            """v3 margin + total for a list of games (dicts like fetch_todays_games). neutral=True (team ratings):
+            no rest edge and no player-availability change for either side. None if no game could be built."""
+            X = upcoming_feature_rows(games, ratings_df, state)
+            if X.empty:
+                return None
+            if neutral:
+                X['home_rest'] = X['away_rest'] = REST_CAP
+            X[Elo.FEATURE] = [Elo.upcoming(ELO_STATE, CURRENT_SEASON, name_key(r['home_team']), name_key(r['away_team']),
+                                           bool(r.get('neutral_site', False))) for r in X.to_dict('records')]
+            Xb = B.upcoming_rows(X.to_dict('records'), bstate)
+            if Xb.empty:
+                return None
+            if neutral:
+                for f in PA.FEATURES:
+                    Xb[f] = 0.0
+            else:
+                try:      # who sat each team's most recent game vs. who usually plays (0 = no change on failure)
+                    logs = B.download_box([CURRENT_SEASON], current_season=CURRENT_SEASON, datasets=('player_game_logs',))
+                    Xb = PA.attach_upcoming(Xb, logs[('player_game_logs', CURRENT_SEASON)])
+                    big = Xb.loc[Xb[['home_chg_gs_last', 'away_chg_gs_last']].abs().max(axis=1) >= 8]
+                    print(f"  Player availability attached; {len(big)} game(s) with a big lineup change since the last game")
+                except Exception as e:
+                    for f in PA.FEATURES:
+                        Xb[f] = 0.0
+                    print(f"::warning::player availability unavailable for today ({type(e).__name__}: {e}); using 0")
+            try:
+                Xb = TP.attach_upcoming(Xb, tg_paths[CURRENT_SEASON])
+                if not quiet:
+                    print(f"  3-point features attached to {int(Xb['exp_h_3par'].notna().sum())} of {len(Xb)} games today")
+            except Exception as e:
+                Xb = TP.blank(Xb)
+                if not quiet:
+                    print(f"::warning::3-point features unavailable for today ({type(e).__name__}: {e})")
+            if not quiet and len(X) > len(Xb):
+                print(f"  {len(X) - len(Xb)} game(s) skipped — team not in box-score ratings yet")
+            kp = kp_model.predict(Xb[kp_features])
+            bx = box_model.predict(Xb[V3.BOX_FEATURES])
+            share = trust(Xb['box_min_gp'].values)
+            blended = share * bx + (1 - share) * kp
+            if tv_model is not None:
+                try:
+                    Xt = TV.add_features(Xb.assign(game_date=today_ts, season=CURRENT_SEASON), tv)
+                    has_tv = Xt['tv_em_diff'].notna().values
+                    blended = np.where(has_tv, (1 - V3.TORVIK_SHARE) * blended
+                                       + V3.TORVIK_SHARE * tv_model.predict(Xt[V3.TV_MODEL_FEATURES]), blended)
+                    if not quiet:
+                        print(f"  Torvik applied to {int(has_tv.sum())} of {len(Xb)} games")
+                except Exception as e:
+                    print(f"::warning::Torvik unavailable ({type(e).__name__}: {e}); v3 margin uses box + KenPom only")
+            # v3's own total: 75% KenPom tempo formula (+ correction) + 25% bias-corrected box-score total model
+            kp_tot = Xb['kp_total_est'].values.astype(float)
+            if kp_fix_model is not None:
+                fix = V3.kp_fix(kp_fix_model, Xb)
+                kp_tot = kp_tot + fix
+                if not quiet:
+                    print(f"  v3 total: KenPom formula correction applied to {int((fix != 0).sum())} of {len(Xb)} games "
+                          f"today (mean {fix.mean():+.2f}, range {fix.min():+.1f} to {fix.max():+.1f} pts)")
+            kp_tot = kp_tot - kp_bias
+            if total_model is not None:
+                box_tot = total_model.predict(Xb[V3.BOX_TOTAL_FEATURES]) - bias
+                v3_tot = V3.BOX_TOTAL_SHARE * box_tot + (1 - V3.BOX_TOTAL_SHARE) * kp_tot
+            else:
+                box_tot, v3_tot = [None] * len(Xb), kp_tot
+            return {'Xb': Xb, 'kp': kp, 'bx': bx, 'share': share, 'margin': np.asarray(blended, dtype=float),
+                    'kp_tot': kp_tot, 'box_tot': box_tot, 'total': np.asarray(v3_tot, dtype=float)}
+
+        # ---- today's games ----
+        records = []
+        p = v3_predict(games_today) if games_today else None
+        if p is not None:
+            Xb, bx, kp, share, blended = p['Xb'], p['bx'], p['kp'], p['share'], p['margin']
+            box_tot, kp_tot, v3_tot = p['box_tot'], p['kp_tot'], p['total']
+            # First-half scores for the 1H tab (display only, no bets). Any failure leaves them blank this run.
+            h1_home = h1_away = [None] * len(Xb)
+            try:
+                conn = db_connect(); cur = conn.cursor()
+                halves = V3.load_halves(cur); cur.close(); conn.close()
+                h1 = V3.fit_h1(df, halves, compute_weights, XGBOOST_PARAMS, TOTAL_FEATURES + V3.THREE_FEATURES)
+                h1_home, h1_away = V3.predict_h1(h1, Xb, blended, v3_tot)
+                print(f"  1H: margin x{h1['margin_share']:.3f}, scoring x{h1['total_share']:.3f} "
+                      f"(measured on {h1['n']} games with first-half scores)")
+            except Exception as e:
+                print(f"::warning::1H predictions unavailable ({type(e).__name__}: {e})")
+            extras = [{'box_margin': round(float(b), 1), 'kp_margin': round(float(k), 1), 'box_share': round(float(s), 3),
+                       'box_total': None if bt is None else round(float(bt), 1), 'kp_total': round(float(kt), 1),
+                       'h1_home_score': None if hh is None else round(float(hh), 1),
+                       'h1_away_score': None if ha is None else round(float(ha), 1)}
+                      for b, k, s, bt, kt, hh, ha in zip(bx, kp, share, box_tot, kp_tot, h1_home, h1_away)]
+            records = build_records(Xb, blended, v3_tot, spreads,
+                                    f"v3_{datetime.now().strftime('%Y%m%d')}", extras, bet_params=bet_params,
+                                    totals=totals, ou_scatter=ou_scatter, big_line_rule=True)
+
+        # ---- v3 team ratings for the website (separate: a failure here never touches today's picks) ----
         try:
-            conn = db_connect(); cur = conn.cursor()
-            halves = V3.load_halves(cur); cur.close(); conn.close()
-            h1 = V3.fit_h1(df, halves, compute_weights, XGBOOST_PARAMS, TOTAL_FEATURES + V3.THREE_FEATURES)
-            h1_home, h1_away = V3.predict_h1(h1, Xb, blended, v3_tot)
-            print(f"  1H: margin x{h1['margin_share']:.3f}, scoring x{h1['total_share']:.3f} "
-                  f"(measured on {h1['n']} games with first-half scores)")
+            ratings = v3_team_ratings(v3_predict, df)
+            upload_team_ratings(ratings)
         except Exception as e:
-            print(f"::warning::1H predictions unavailable ({type(e).__name__}: {e})")
-        extras = [{'box_margin': round(float(b), 1), 'kp_margin': round(float(k), 1), 'box_share': round(float(s), 3),
-                   'box_total': None if bt is None else round(float(bt), 1), 'kp_total': round(float(kt), 1),
-                   'h1_home_score': None if hh is None else round(float(hh), 1),
-                   'h1_away_score': None if ha is None else round(float(ha), 1)}
-                  for b, k, s, bt, kt, hh, ha in zip(bx, kp, share, box_tot, kp_tot, h1_home, h1_away)]
-        return build_records(Xb, blended, v3_tot, spreads,
-                             f"v3_{datetime.now().strftime('%Y%m%d')}", extras, bet_params=bet_params,
-                             totals=totals, ou_scatter=ou_scatter, big_line_rule=True)
+            print(f"::warning::v3 team ratings skipped ({type(e).__name__}: {e}); picks unaffected")
+        return records
     except Exception as e:
         print(f"::warning::v3 skipped ({type(e).__name__}: {e}); v2 predictions unaffected")
         return []
+
+
+TEAM_RATINGS_TABLE = 'workspace.default.v3_team_ratings'
+
+
+def v3_team_ratings(v3_predict, df):
+    """
+    v3's own team ratings (website Team Ratings page), per 100 possessions.
+    Every D1 team that has played a D1 game this season plays every other one on a neutral court, both ways
+    round (~130k imaginary games), with no rest edge and no player-availability change. Each game's v3 margin
+    and total give both teams' points; dividing by that game's expected possessions gives points per 100.
+      Off = points per 100 scored minus the D1 average      (higher = better)
+      Def = D1 average minus points per 100 allowed         (higher = better: points prevented)
+      Net = Off + Def; Tempo = average expected possessions. Everyone plays the same field, so no schedule bias.
+    """
+    cur = df[df['season'] == CURRENT_SEASON]
+    teams = {}
+    for side in ('home', 'away'):
+        for name, tid in zip(cur[f'{side}_team'], cur[f'{side}_team_id']):
+            if pd.notna(tid):
+                teams.setdefault(int(tid), name)
+    ids = sorted(teams)
+    today = datetime.now(EASTERN).strftime('%Y-%m-%d')
+    games = [{'home_team': teams[h], 'away_team': teams[a], 'home_id': h, 'away_id': a,
+              'game_date': today, 'neutral_site': True} for h in ids for a in ids if h != a]
+    print(f"\nv3 team ratings: {len(ids)} teams, {len(games)} neutral-court games (each pair both ways)")
+    p = v3_predict(games, quiet=True, neutral=True)
+    if p is None:
+        raise RuntimeError('no rating games could be built')
+    Xb, m, t = p['Xb'], p['margin'], p['total']
+    poss = Xb['poss_est'].values.astype(float)
+    ok = np.isfinite(m) & np.isfinite(t) & np.isfinite(poss) & (poss > 0)
+    h_ids, a_ids = Xb['home_id'].values.astype(int)[ok], Xb['away_id'].values.astype(int)[ok]
+    h_pts, a_pts = ((t + m) / 2 / poss * 100)[ok], ((t - m) / 2 / poss * 100)[ok]
+    long = pd.DataFrame({'team_id': np.concatenate([h_ids, a_ids]),
+                         'scored': np.concatenate([h_pts, a_pts]), 'allowed': np.concatenate([a_pts, h_pts]),
+                         'poss': np.concatenate([poss[ok], poss[ok]])})
+    r = long.groupby('team_id').agg(scored=('scored', 'mean'), allowed=('allowed', 'mean'),
+                                    tempo=('poss', 'mean'), games=('poss', 'size')).reset_index()
+    avg = r['scored'].mean()
+    r['off'] = r['scored'] - avg
+    r['def'] = avg - r['allowed']
+    r['net'] = r['off'] + r['def']
+    r['rank'] = r['net'].rank(ascending=False, method='min').astype(int)
+    r['team_name'] = r['team_id'].map(teams)
+    r = r.sort_values('rank').reset_index(drop=True)
+    top = ', '.join(f"{n} {v:+.1f}" for n, v in zip(r['team_name'].head(5), r['net'].head(5)))
+    print(f"  rated {len(r)} teams (D1 average {avg:.1f} pts/100); top 5: {top}")
+    return r[['rank', 'team_id', 'team_name', 'net', 'off', 'def', 'tempo']]
+
+
+def upload_team_ratings(r):
+    """Store today's v3 team ratings (one set per day; a rerun replaces that day's set). BuildSite reads the newest."""
+    today = datetime.now(EASTERN).strftime('%Y-%m-%d')
+    conn = db_connect(); cursor = conn.cursor()
+    cursor.execute(f"""
+        CREATE TABLE IF NOT EXISTS {TEAM_RATINGS_TABLE} (
+            as_of DATE, team_rank INT, team_id INT, team_name STRING,
+            net DOUBLE, off DOUBLE, def DOUBLE, tempo DOUBLE, generated_at TIMESTAMP
+        ) USING DELTA
+    """)
+    cursor.execute(f"DELETE FROM {TEAM_RATINGS_TABLE} WHERE as_of = DATE'{today}'")
+    rows = ', '.join(
+        f"(DATE'{today}', {int(x['rank'])}, {int(x['team_id'])}, '{str(x['team_name']).replace(chr(39), chr(39) * 2)}', "
+        f"{x['net']:.2f}, {x['off']:.2f}, {x['def']:.2f}, {x['tempo']:.2f}, current_timestamp())"
+        for x in r.to_dict('records'))
+    cursor.execute(f"INSERT INTO {TEAM_RATINGS_TABLE} VALUES {rows}")
+    cursor.close(); conn.close()
+    print(f"  saved {len(r)} v3 team ratings for {today}")
 
 
 PREDICTIONS_TABLE = 'workspace.default.ml_predictions'

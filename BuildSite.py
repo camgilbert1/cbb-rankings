@@ -80,6 +80,12 @@ def load_tables():
     except Exception as e:
         print(f"  (SGO 1H lines unavailable: {e})")
         t['sgo'] = pd.DataFrame(columns=['game_date', 'home_team', 'away_team', 'src_spread', 'h1_margin_line', 'src_total', 'h1_total_line', 'after_tip'])
+    try:     # v3 team ratings (TrainModel.v3_team_ratings): newest day's set; the Team Ratings page is blank without it
+        t['v3r'] = query(cur, """SELECT * FROM workspace.default.v3_team_ratings
+                                 WHERE as_of = (SELECT MAX(as_of) FROM workspace.default.v3_team_ratings)""")
+    except Exception as e:
+        print(f"  (v3 team ratings unavailable: {e})")
+        t['v3r'] = pd.DataFrame(columns=['as_of', 'team_rank', 'team_id', 'team_name', 'net', 'off', 'def', 'tempo'])
     cur.close(); conn.close()
     for k in ('history', 'outcomes', 'results', 'ml'):
         t[k]['game_date'] = pd.to_datetime(t[k]['game_date']).dt.strftime('%Y-%m-%d')
@@ -134,7 +140,7 @@ def team_index():
     return key2id, id2name, counts, neutral, finals, record
 
 
-def build_teams(gold, key2id, id2name, counts, record, box):
+def build_teams(gold, key2id, id2name, counts, record, box, v3r=None):
     """D1 teams keyed by ESPN id. Each KenPom team goes to the ESPN school that matches it with the most games."""
     kp = gold.rename(columns={'adj_offensive_efficiency': 'adj_o', 'adj_defensive_efficiency': 'adj_d',
                               'adj_efficiency_margin': 'adj_em', 'adj_tempo': 'tempo'})
@@ -163,6 +169,7 @@ def build_teams(gold, key2id, id2name, counts, record, box):
         bd['prior_em'] = (bd['prior_em'] - bd['prior_em'].mean()).round(1)
         box_rank = dict(zip(bd['id'], bd['em'].rank(ascending=False, method='min')))
         box_by_id = {int(r['id']): r for r in bd.to_dict('records')}
+    v3_by_id = {int(r['team_id']): r for r in v3r.to_dict('records')} if v3r is not None and len(v3r) else {}
     teams = {}
     for r in kp.itertuples(index=False):
         if r.team_name not in best:
@@ -172,7 +179,10 @@ def build_teams(gold, key2id, id2name, counts, record, box):
         b = box_by_id.get(tid)
         teams[str(tid)] = {
             'id': tid, 'name': id2name[tid], 'kp_name': r.team_name, 'conf': r.conference, 'logo': LOGO.format(tid),
-            'record': f'{w}-{l}',
+            'record': f'{w}-{l}', 'games': w + l,
+            'v3': ({'rank': int(v3_by_id[tid]['team_rank']), 'net': clean(v3_by_id[tid]['net']),
+                    'off': clean(v3_by_id[tid]['off']), 'def': clean(v3_by_id[tid]['def']),
+                    'tempo': clean(v3_by_id[tid]['tempo'])} if tid in v3_by_id else None),
             'kenpom': {'em': clean(r.adj_em), 'o': clean(r.adj_o), 'd': clean(r.adj_d), 'tempo': clean(r.tempo),
                        'rank': int(r.em_rank), 'o_rank': int(r.o_rank), 'd_rank': int(r.d_rank), 't_rank': int(r.t_rank)},
             'box': ({**{k: clean(v) for k, v in b.items() if k not in ('id', 'name')},
@@ -361,7 +371,7 @@ def main():
         _, bstate = B.build_asof([2023, 2024, 2025, 2026, 2027], current_season=T.CURRENT_SEASON, verbose=False)
         box = {'through': None, 'teams': B.export_team_ratings(bstate)}
 
-    teams = build_teams(t['gold'], key2id, id2name, counts, record, box)
+    teams = build_teams(t['gold'], key2id, id2name, counts, record, box, t['v3r'])
     yesterday = (now - timedelta(days=1)).strftime('%Y-%m-%d')
     slates = espn_slate(today) + espn_slate(yesterday)
     games = build_games(t, key2id, id2name, neutral, finals, slates)
@@ -370,6 +380,7 @@ def main():
     v3_dates = sorted(set(t['ml'].loc[t['ml']['model_family'] == 'v3', 'game_date']))
     meta = {'generated_at': now.isoformat(), 'today': today, 'season': T.CURRENT_SEASON,
             'box_through': box.get('through'), 'trust': box.get('trust'),
+            'v3_ratings_as_of': (str(t['v3r']['as_of'].iloc[0])[:10] if len(t['v3r']) else None),
             'breakeven': 52.4, 'n_games': len(games), 'n_teams': len(teams),
             'bet_threshold': Betting.BET_THRESHOLD, 'bet_units': Betting.BET_UNITS,
             'v3_dates': v3_dates}

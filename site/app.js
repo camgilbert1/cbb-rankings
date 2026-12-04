@@ -796,22 +796,13 @@ function rerenderLog() {
 }
 
 /* ================= RATINGS ================= */
-const RCOLS = {
-  kenpom: [
-    ['kprank', 'KP #', t => t.kenpom.rank, 'r'], ['team', 'Team', null], ['conf', 'Conf', t => t.conf], ['rec', 'Record', t => t.record, 'r'],
-    ['kpem', 'KenPom EM', t => t.kenpom.em, 'r', 'em'], ['kpo', 'Off', t => t.kenpom.o, 'r'], ['kpd', 'Def', t => t.kenpom.d, 'r', 'low'],
-    ['kpt', 'Tempo', t => t.kenpom.tempo, 'r'], ['bxem', 'Box EM', t => t.box && t.box.em, 'r', 'em'], ['bxrk', 'Box #', t => t.box && t.box.rank, 'r', 'low'],
-    ['prior', 'Roster prior', t => t.box && t.box.prior_em, 'r', 'em'], ['gp', 'GP', t => t.box && t.box.gp, 'r'],
-  ],
-  four: [
-    ['kprank', 'KP #', t => t.kenpom.rank, 'r'], ['team', 'Team', null], ['conf', 'Conf', t => t.conf],
-    ['oefg', 'eFG% O', t => t.box && t.box.o_efg, 'r'], ['defg', 'eFG% D', t => t.box && t.box.d_efg, 'r', 'low'],
-    ['otov', 'TO% O', t => t.box && t.box.o_tov, 'r', 'low'], ['dtov', 'TO% D', t => t.box && t.box.d_tov, 'r'],
-    ['oorb', 'OReb% O', t => t.box && t.box.o_orb, 'r'], ['dorb', 'OReb% D', t => t.box && t.box.d_orb, 'r', 'low'],
-    ['oftr', 'FTR O', t => t.box && t.box.o_ftr, 'r'], ['dftr', 'FTR D', t => t.box && t.box.d_ftr, 'r', 'low'],
-    ['bxt', 'Box tempo', t => t.box && t.box.tempo, 'r'],
-  ],
-};
+// Team Ratings = v3's own ratings (TrainModel.v3_team_ratings): points per 100 possessions vs an average D1 team.
+const RCOLS = [
+  ['rank', '#', t => t.v3 && t.v3.rank, 'r'], ['team', 'Team', null], ['conf', 'Conference', t => t.conf],
+  ['net', 'Net', t => t.v3 && t.v3.net, 'r', 'em'], ['off', 'Offense', t => t.v3 && t.v3.off, 'r', 'em'],
+  ['def', 'Defense', t => t.v3 && t.v3.def, 'r', 'em'], ['tempo', 'Tempo', t => t.v3 && t.v3.tempo, 'r'],
+  ['games', 'Games', t => t.games, 'r'],
+];
 function heat(v, kind) {
   if (v === null || v === undefined || kind !== 'em') return fmt(v);
   const a = Math.min(1, Math.abs(v) / 30) * .55;
@@ -819,20 +810,18 @@ function heat(v, kind) {
   return `<span class="heat" style="background:${c}">${sgn(v)}</span>`;
 }
 function renderRatings() {
-  const ui = S.ui.ratings = S.ui.ratings || { view: 'kenpom', sort: 'kpem', dir: -1, q: '', conf: '' };
-  const cols = RCOLS[ui.view];
-  if (!cols.find(c => c[0] === ui.sort)) { ui.sort = 'kprank'; ui.dir = 1; }
+  const ui = S.ui.ratings = S.ui.ratings || { sort: 'rank', dir: 1, q: '', conf: '' };
+  const cols = RCOLS;
+  if (!cols.find(c => c[0] === ui.sort)) { ui.sort = 'rank'; ui.dir = 1; }
   const confs = [...new Set(Object.values(S.teams).map(t => t.conf))].sort();
   let rows = Object.values(S.teams).filter(t => (!ui.conf || t.conf === ui.conf) && (!ui.q || t.name.toLowerCase().includes(ui.q.toLowerCase())));
   const col = cols.find(c => c[0] === ui.sort);
   if (col && col[2]) rows.sort((a, b) => { const x = col[2](a), y = col[2](b); if (x === y) return 0; if (x === null || x === undefined) return 1; if (y === null || y === undefined) return -1; return (x < y ? -1 : 1) * ui.dir; });
   else rows.sort((a, b) => a.name.localeCompare(b.name) * ui.dir);
+  const asOf = S.meta.v3_ratings_as_of;
   $app.innerHTML = `
-    <div class="page-head"><div><h1>Team Ratings</h1><div class="sub">KenPom adjusted efficiency next to our box-score ratings (points per 100 possessions, opponent-adjusted${S.meta.box_through ? ', box scores through ' + niceDate(S.meta.box_through) : ''})</div></div></div>
+    <div class="page-head"><div><h1>Team Ratings</h1><div class="sub">v3's rating of every D1 team, in points per 100 possessions against an average D1 team on a neutral court${asOf ? ' · updated ' + niceDate(asOf) : ''}</div></div></div>
     <div class="controls">
-      <button class="chip ${ui.view === 'kenpom' ? 'on' : ''}" data-v="kenpom">Efficiency</button>
-      <button class="chip ${ui.view === 'four' ? 'on' : ''}" data-v="four">Four factors</button>
-      <span class="spacer"></span>
       <select class="select" id="conf"><option value="">All conferences</option>${confs.map(c => `<option ${c === ui.conf ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
       <input class="search" id="q" placeholder="Search teams…" value="${esc(ui.q)}">
     </div>
@@ -842,12 +831,12 @@ function renderRatings() {
         ? `<td><div class="teamcell">${logo({ id: t.id, name: t.name, logo: t.logo }, 'logo-sm')}${esc(t.name)}</div></td>`
         : `<td class="${c[3] || ''} num">${c[4] === 'em' ? heat(c[2](t), 'em') : (typeof c[2](t) === 'number' && !Number.isInteger(c[2](t)) ? fmt(c[2](t)) : esc(c[2](t) ?? '—'))}</td>`).join('')}</tr>`).join('')}
       </tbody></table></div></div>
-    <div class="mut" style="font-size:12px">EM = offense minus defense. Box EM is our own rating from this season's box scores, re-centered so the average D1 team is 0.
-      Roster prior = the starting rating from returning players, D1 transfers and newcomers, before this season's games take over.</div>`;
-  document.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { ui.view = b.dataset.v; renderRatings(); });
+    <div class="mut" style="font-size:12px">Offense = points per 100 possessions scored above the D1 average. Defense = points per 100 kept below the D1 average (higher is better).
+      Net = Offense + Defense. v3 plays every team against every other team on a neutral court with full rosters and normal rest, so schedule strength is built in.
+      Tempo = expected possessions per game. Games = games played this season.</div>`;
   document.querySelectorAll('[data-s]').forEach(th => th.onclick = () => {
-    const k = th.dataset.s; const c = cols.find(x => x[0] === k);
-    if (ui.sort === k) ui.dir *= -1; else { ui.sort = k; ui.dir = (c[4] === 'low' || ['kprank', 'team', 'conf'].includes(k)) ? 1 : -1; }
+    const k = th.dataset.s;
+    if (ui.sort === k) ui.dir *= -1; else { ui.sort = k; ui.dir = ['rank', 'team', 'conf'].includes(k) ? 1 : -1; }
     renderRatings();
   });
   document.getElementById('conf').onchange = e => { ui.conf = e.target.value; renderRatings(); };
