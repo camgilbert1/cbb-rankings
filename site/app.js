@@ -184,6 +184,24 @@ function todayTally(kind) {
   }
   return out;
 }
+// Graded official picks from the 7 days before today (today has its own live card): kind 'picks' = ATS + O/U, 'h1' = 1H O/U
+function last7Card(kind) {
+  const t = new Date(S.meta.today + 'T12:00:00Z'), days = new Set();
+  for (let i = 1; i <= 7; i++) { const d = new Date(t); d.setUTCDate(t.getUTCDate() - i); days.add(d.toISOString().slice(0, 10)); }
+  const gs = S.games.filter(g => days.has(g.date));
+  const T = {};
+  if (kind === 'h1') {
+    const s = T.h1 = { w: 0, l: 0, p: 0, units: 0 };
+    for (const g of gs) { const r = (h1Pick(g) || {}).result; if (!r) continue;
+      r === 'W' ? s.w++ : r === 'L' ? s.l++ : s.p++; s.units += r === 'W' ? WIN_PAYOUT : r === 'L' ? -1 : 0; }
+  } else for (const mk of ['ats', 'ou']) T[mk] = betStats(OFFICIAL, gs, mk);
+  const all = Object.values(T), sum = f => all.reduce((a, s) => a + s[f], 0);
+  const tot = { w: sum('w'), l: sum('l'), p: sum('p') }, u = sum('units'), n = tot.w + tot.l;
+  const split = kind === 'h1' ? '' : `ATS ${recStr(T.ats)} · O/U ${recStr(T.ou)} · `;
+  return `<div class="stat"><div class="k">Last 7 days</div>
+      <div class="v num">${n + tot.p ? recStr(tot) : '—'}</div>
+      <div class="d">${n ? `${split}${fmt(tot.w / n * 100, 0)}% · <span class="${u >= 0 ? 'pos' : 'neg'}">${unitsStr(u)}</span>` : 'no graded picks'}</div></div>`;
+}
 function liveCard(kind) {
   const T = todayTally(kind), all = Object.values(T), sum = f => all.reduce((a, s) => a + s[f], 0);
   const tot = { w: sum('w'), l: sum('l'), p: sum('p') }, pend = sum('pend'), u = sum('units');
@@ -380,6 +398,7 @@ function renderPicks() {
       <div class="stat accent"><div class="k">Official picks</div><div class="v num">${nAts + nOu}</div><div class="d">${nAts} ATS · ${nOu} O/U</div></div>
       ${tracker('ATS', season, 'ats')}
       ${tracker('O/U', seasonOu, 'ou')}
+      ${last7Card('picks')}
       ${liveCard('picks')}
     </div>
     <div class="controls">
@@ -542,6 +561,7 @@ function renderH1() {
         <div class="recent"><div class="mut small">Last 5 graded</div>${pRecent || '<div class="mut small">No graded picks yet.</div>'}</div></details>
       ${liveCard('h1')}
       ${yCard}
+      ${last7Card('h1')}
       <div class="stat"><div class="k">Graded</div><div class="v num">${graded.length}</div><div class="d">first halves with a v3 prediction</div></div>
       <details class="stat tracker"><summary><div class="k">1H margin error <span class="caret">▾</span></div><div class="v num">${mErr === null ? '—' : fmt(mErr, 2)}</div>
         <div class="d">${mErr === null ? 'no graded games yet' : vs(mErr, mHalf)}</div></summary>
