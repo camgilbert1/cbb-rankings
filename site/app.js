@@ -292,7 +292,7 @@ function outTag(g) {
   const who = p => `${esc(p.name)} <span class="num">${fmt(p.ppg)}</span> ppg (${p.pct}%)${p.reason ? ` <span class="why">· ${esc(p.reason)}</span>` : ''}`;
   const rows = ['away', 'home'].filter(s => g.out[s] && g.out[s].length)
     .map(s => `<div><b>${esc(shortName(g[s]))}:</b> ${g.out[s].map(who).join(', ')}</div>`).join('');
-  return rows ? `<div class="gc-out"><div class="h">Model ran with these players out</div>${rows}</div>` : '';
+  return rows ? `<div class="gc-out"><div class="h">Missed last game</div>${rows}</div>` : '';
 }
 
 function gameCard(g, showDate = false) {
