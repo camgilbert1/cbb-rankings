@@ -184,7 +184,7 @@ function todayTally(kind) {
   }
   return out;
 }
-// Graded official picks from the 7 days before today (today has its own live card): kind 'picks' = ATS + O/U, 'h1' = 1H O/U
+// Graded official picks from the 7 days before today (today has its own live card): kind 'ats', 'ou', 'picks' = ATS + O/U, 'h1' = 1H O/U
 function last7Card(kind) {
   const t = new Date(S.meta.today + 'T12:00:00Z'), days = new Set();
   for (let i = 1; i <= 7; i++) { const d = new Date(t); d.setUTCDate(t.getUTCDate() - i); days.add(d.toISOString().slice(0, 10)); }
@@ -194,11 +194,12 @@ function last7Card(kind) {
     const s = T.h1 = { w: 0, l: 0, p: 0, units: 0 };
     for (const g of gs) { const r = (h1Pick(g) || {}).result; if (!r) continue;
       r === 'W' ? s.w++ : r === 'L' ? s.l++ : s.p++; s.units += r === 'W' ? WIN_PAYOUT : r === 'L' ? -1 : 0; }
-  } else for (const mk of ['ats', 'ou']) T[mk] = betStats(OFFICIAL, gs, mk);
+  } else for (const mk of (kind === 'picks' ? ['ats', 'ou'] : [kind])) T[mk] = betStats(OFFICIAL, gs, mk);
   const all = Object.values(T), sum = f => all.reduce((a, s) => a + s[f], 0);
   const tot = { w: sum('w'), l: sum('l'), p: sum('p') }, u = sum('units'), n = tot.w + tot.l;
-  const split = kind === 'h1' ? '' : `ATS ${recStr(T.ats)} · O/U ${recStr(T.ou)} · `;
-  return `<div class="stat"><div class="k">Last 7 days</div>
+  const split = kind === 'picks' ? `ATS ${recStr(T.ats)} · O/U ${recStr(T.ou)} · ` : '';
+  const label = kind === 'ats' || kind === 'ou' ? `${MARKETS[kind].label} last 7 days` : 'Last 7 days';
+  return `<div class="stat"><div class="k">${label}</div>
       <div class="v num">${n + tot.p ? recStr(tot) : '—'}</div>
       <div class="d">${n ? `${split}${fmt(tot.w / n * 100, 0)}% · <span class="${u >= 0 ? 'pos' : 'neg'}">${unitsStr(u)}</span>` : 'no graded picks'}</div></div>`;
 }
@@ -398,7 +399,8 @@ function renderPicks() {
       <div class="stat accent"><div class="k">Official picks</div><div class="v num">${nAts + nOu}</div><div class="d">${nAts} ATS · ${nOu} O/U</div></div>
       ${tracker('ATS', season, 'ats')}
       ${tracker('O/U', seasonOu, 'ou')}
-      ${last7Card('picks')}
+      ${last7Card('ats')}
+      ${last7Card('ou')}
       ${liveCard('picks')}
     </div>
     <div class="controls">
