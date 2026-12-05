@@ -739,6 +739,15 @@ def run_v3(models, df_v2, games_today, ratings_df, state, spreads, bet_params=Be
         except Exception as e:
             tv_model = None
             print(f"::warning::Torvik unavailable ({type(e).__name__}: {e}); v3 margin uses box + KenPom only this run")
+        nn_models = None
+        nn_features = list(dict.fromkeys(V3.BOX_FEATURES + kp_features + V3.TV_MODEL_FEATURES))
+        try:      # neural-net opinion on the margin (ModelV3.NN_SHARE); Torvik inputs blank if Torvik is unavailable
+            dnn = TV.add_features(df, tv) if tv_model is not None else df
+            nn_models, n_nn = V3.fit_nn_margin(dnn, nn_features)
+            print(f"  Neural net: {V3.NN_SHARE:.0%} of the margin from a small neural net (trained on {n_nn} games)")
+        except Exception as e:
+            nn_models = None
+            print(f"::warning::neural net unavailable ({type(e).__name__}: {e}); v3 margin without it this run")
         kp_fix_model = None
         try:      # KenPom total correction (ModelV3.fit_kp_fix): formula calibration + 3-point features
             kp_fix_model, n_fix = V3.fit_kp_fix(df, weights)
@@ -804,6 +813,7 @@ def run_v3(models, df_v2, games_today, ratings_df, state, spreads, bet_params=Be
             bx = box_model.predict(Xb[V3.BOX_FEATURES])
             share = trust(Xb['box_min_gp'].values)
             blended = share * bx + (1 - share) * kp
+            Xt = None
             if tv_model is not None:
                 try:
                     Xt = TV.add_features(Xb.assign(game_date=today_ts, season=CURRENT_SEASON), tv)
@@ -814,6 +824,14 @@ def run_v3(models, df_v2, games_today, ratings_df, state, spreads, bet_params=Be
                         print(f"  Torvik applied to {int(has_tv.sum())} of {len(Xb)} games")
                 except Exception as e:
                     print(f"::warning::Torvik unavailable ({type(e).__name__}: {e}); v3 margin uses box + KenPom only")
+            if nn_models is not None:
+                try:
+                    nn = V3.predict_nn_margin(nn_models, Xt if Xt is not None else Xb, nn_features)
+                    blended = (1 - V3.NN_SHARE) * np.asarray(blended, dtype=float) + V3.NN_SHARE * nn
+                    if not quiet:
+                        print(f"  Neural net applied to {len(Xb)} games")
+                except Exception as e:
+                    print(f"::warning::neural net unavailable ({type(e).__name__}: {e}); v3 margin without it")
             # v3's own total: 75% KenPom tempo formula (+ correction) + 25% bias-corrected box-score total model
             kp_tot = Xb['kp_total_est'].values.astype(float)
             if kp_fix_model is not None:

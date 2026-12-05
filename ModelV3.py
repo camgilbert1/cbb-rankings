@@ -217,6 +217,34 @@ def fit_torvik_model(df, weights, xgb_params):
     return m, int(ok.sum())
 
 
+# Neural-net fourth opinion (Dec 2026): v3 margin = (1 - NN_SHARE) x [box/KenPom/Torvik margin] + NN_SHARE x a small
+# MLP (64-32, 3 seeds averaged) on the same inputs (box + KenPom-half + Torvik features). Honest backtest against the
+# full v3 (test 2025-26 and 2024-25): margin RMSE 11.393 -> 11.367 pooled at 30%, better in both seasons.
+# Totals: no gain (16.830 -> 16.825 at 30%), so the total is unchanged.
+NN_SHARE = 0.30
+NN_SEEDS = (0, 1, 2)
+
+
+def fit_nn_margin(df, features):
+    """Small neural net (median-impute -> standardize -> MLP 64-32) on the v3 margin inputs; one per seed."""
+    from sklearn.impute import SimpleImputer
+    from sklearn.neural_network import MLPRegressor
+    from sklearn.pipeline import make_pipeline
+    from sklearn.preprocessing import StandardScaler
+    d = df.dropna(subset=['margin'])
+    models = []
+    for s in NN_SEEDS:
+        m = make_pipeline(SimpleImputer(strategy='median'), StandardScaler(),
+                          MLPRegressor(hidden_layer_sizes=(64, 32), alpha=1e-2, max_iter=300, early_stopping=True,
+                                       validation_fraction=0.15, n_iter_no_change=15, random_state=s))
+        models.append(m.fit(d[features].astype(float), d['margin'].astype(float)))
+    return models, len(d)
+
+
+def predict_nn_margin(models, X, features):
+    return np.mean([m.predict(X.reindex(columns=features).astype(float)) for m in models], axis=0)
+
+
 TRUST_BINS = [(0, 2), (3, 5), (6, 9), (10, 14), (15, 20), (21, 999)]   # games played by the less-experienced team
 TRUST_MIN_GAMES = 200                                                  # per bin; fewer -> BOX_SHARE_DEFAULT
 
