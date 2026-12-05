@@ -93,7 +93,9 @@ TOTAL_BIAS_DAYS = 30
 # -2 too high on 155+) and knows nothing about three-point volume or shooting luck. A ridge regression on
 # (actual - formula) fixes both; the scoring-level bias correction below then runs on the corrected total.
 # Honest backtest with ThreePoint features: see ThreePoint.py (full total RMSE -0.15 / -0.11).
-KP_FIX_FEATURES = THREE_FEATURES + ['kp_total_est', 'poss_est', 'home_court', 'min_games_played']
+import RecentForm as RF
+# + recent form (Dec 5 2026, RecentForm.py): last 5 games vs season average, pooled total RMSE 16.827 -> 16.810
+KP_FIX_FEATURES = THREE_FEATURES + ['kp_total_est', 'poss_est', 'home_court', 'min_games_played'] + RF.FEATURES
 
 
 def fit_kp_fix(df, weights):

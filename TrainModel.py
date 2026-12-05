@@ -708,6 +708,13 @@ def run_v3(models, df_v2, games_today, ratings_df, state, spreads, bet_params=Be
         except Exception as e:
             df = TP.blank(df)
             print(f"::warning::3-point features unavailable ({type(e).__name__}: {e}); totals use the old features")
+        import RecentForm as RF
+        try:      # recent form (last 5 games vs season) for the KenPom total correction; 0 = no change on failure
+            df = RF.attach(df, tg_paths)
+            print(f"  Recent-form features attached to {int((df['h_pace_dev'] != 0).sum())} of {len(df)} training games")
+        except Exception as e:
+            df = RF.blank(df)
+            print(f"::warning::recent-form features unavailable ({type(e).__name__}: {e}); set to 0")
         weights, weights_used = compute_weights(df)
         box_model = V3.fit_box_model(df, weights, XGBOOST_PARAMS)
         # v3's own KenPom half: v2's features + Elo, trained exactly like v2's margin model (v2 is unchanged)
@@ -807,6 +814,12 @@ def run_v3(models, df_v2, games_today, ratings_df, state, spreads, bet_params=Be
                 Xb = TP.blank(Xb)
                 if not quiet:
                     print(f"::warning::3-point features unavailable for today ({type(e).__name__}: {e})")
+            try:
+                Xb = RF.attach_upcoming(Xb, tg_paths[CURRENT_SEASON])
+            except Exception as e:
+                Xb = RF.blank(Xb)
+                if not quiet:
+                    print(f"::warning::recent-form features unavailable for today ({type(e).__name__}: {e}); set to 0")
             if not quiet and len(X) > len(Xb):
                 print(f"  {len(X) - len(Xb)} game(s) skipped — team not in box-score ratings yet")
             kp = kp_model.predict(Xb[kp_features])
