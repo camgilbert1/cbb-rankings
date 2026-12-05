@@ -715,10 +715,24 @@ def run_v3(models, df_v2, games_today, ratings_df, state, spreads, bet_params=Be
         except Exception as e:
             df = RF.blank(df)
             print(f"::warning::recent-form features unavailable ({type(e).__name__}: {e}); set to 0")
+        import PlayByPlay as PBP
+        pbp_summ = pbp_games = None
+        try:      # CBBD play-by-play (shot mix + possession timing) for the margin models and the total correction
+            pbp_games = pd.concat([pd.read_parquet(p) for p in B.download_box(
+                seasons_3, current_season=CURRENT_SEASON, datasets=('games',)).values()], ignore_index=True)
+            conn = db_connect(); cur = conn.cursor(); pbp_summ = PBP.load(cur); cur.close(); conn.close()
+            df = PBP.attach(df, pbp_summ, pbp_games)
+            print(f"  Play-by-play features attached to {int(df['exp_h_secs'].notna().sum())} of {len(df)} training games")
+        except Exception as e:
+            pbp_summ = None
+            df = PBP.blank(df)
+            print(f"::warning::play-by-play features unavailable ({type(e).__name__}: {e}); neutral values used")
+        pbp_fill = df[PBP.FEATURES].median().fillna(0.0)          # missing -> training median (as in the backtest)
+        df[PBP.FEATURES] = df[PBP.FEATURES].fillna(pbp_fill)
         weights, weights_used = compute_weights(df)
         box_model = V3.fit_box_model(df, weights, XGBOOST_PARAMS)
         # v3's own KenPom half: v2's features + Elo, trained exactly like v2's margin model (v2 is unchanged)
-        kp_features = MARGIN_FEATURES + V3.KP_EXTRA_FEATURES
+        kp_features = MARGIN_FEATURES + V3.KP_EXTRA_FEATURES + V3.PBP_FEATURES
         kp_model = XGBRegressor(**XGBOOST_PARAMS).fit(df[kp_features], df['margin'], sample_weight=weights)
         trust, desc = V3.fit_trust(df, CURRENT_SEASON, kp_features, XGBOOST_PARAMS, weights_used)
         print(f"  Box model and v3 KenPom half (with Elo) trained on {len(df)} games (box scores through {latest})")
@@ -747,7 +761,7 @@ def run_v3(models, df_v2, games_today, ratings_df, state, spreads, bet_params=Be
             tv_model = None
             print(f"::warning::Torvik unavailable ({type(e).__name__}: {e}); v3 margin uses box + KenPom only this run")
         nn_models = None
-        nn_features = list(dict.fromkeys(V3.BOX_FEATURES + kp_features + V3.TV_MODEL_FEATURES))
+        nn_features = list(dict.fromkeys(V3.BOX_FEATURES + MARGIN_FEATURES + V3.KP_EXTRA_FEATURES + V3.TV_MODEL_FEATURES))  # no play-by-play (as backtested)
         try:      # neural-net opinion on the margin (ModelV3.NN_SHARE); Torvik inputs blank if Torvik is unavailable
             dnn = TV.add_features(df, tv) if tv_model is not None else df
             nn_models, n_nn = V3.fit_nn_margin(dnn, nn_features)
@@ -820,10 +834,19 @@ def run_v3(models, df_v2, games_today, ratings_df, state, spreads, bet_params=Be
                 Xb = RF.blank(Xb)
                 if not quiet:
                     print(f"::warning::recent-form features unavailable for today ({type(e).__name__}: {e}); set to 0")
+            try:
+                if pbp_summ is None:
+                    raise RuntimeError('no play-by-play data this run')
+                Xb = PBP.attach_upcoming(Xb, pbp_summ, pbp_games, CURRENT_SEASON)
+            except Exception as e:
+                Xb = PBP.blank(Xb)
+                if not quiet:
+                    print(f"::warning::play-by-play features unavailable for today ({type(e).__name__}: {e})")
+            Xb[PBP.FEATURES] = Xb[PBP.FEATURES].fillna(pbp_fill)
             if not quiet and len(X) > len(Xb):
                 print(f"  {len(X) - len(Xb)} game(s) skipped — team not in box-score ratings yet")
             kp = kp_model.predict(Xb[kp_features])
-            bx = box_model.predict(Xb[V3.BOX_FEATURES])
+            bx = box_model.predict(Xb[V3.BOX_M_FEATURES])
             share = trust(Xb['box_min_gp'].values)
             blended = share * bx + (1 - share) * kp
             Xt = None

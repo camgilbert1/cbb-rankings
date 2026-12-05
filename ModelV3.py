@@ -97,6 +97,14 @@ import RecentForm as RF
 # + recent form (Dec 5 2026, RecentForm.py): last 5 games vs season average, pooled total RMSE 16.827 -> 16.810
 KP_FIX_FEATURES = THREE_FEATURES + ['kp_total_est', 'poss_est', 'home_court', 'min_games_played'] + RF.FEATURES
 
+import PlayByPlay as PBP
+# + play-by-play (Dec 5 2026, PlayByPlay.py): all of it in the box and KenPom margin models (BOX_M_FEATURES and
+# TrainModel's kp_features; margin RMSE 11.367 -> 11.354), possession timing in the KenPom total correction
+# (total RMSE 16.810 -> 16.801). The neural net keeps its original inputs (as backtested).
+PBP_FEATURES = PBP.FEATURES
+BOX_M_FEATURES = BOX_FEATURES + PBP_FEATURES
+KP_FIX_FEATURES = KP_FIX_FEATURES + PBP.TIME_FEATURES
+
 
 def fit_kp_fix(df, weights):
     """Ridge model of (actual total - KenPom formula total) on rows with every KP_FIX_FEATURES value."""
@@ -198,7 +206,7 @@ def predict_h1(h1, X, v3_margin, v3_total):
 
 def fit_box_model(df, weights, xgb_params):
     m = XGBRegressor(**xgb_params)
-    m.fit(df[BOX_FEATURES], df['margin'], sample_weight=weights)
+    m.fit(df[BOX_M_FEATURES], df['margin'], sample_weight=weights)
     return m
 
 
@@ -270,7 +278,7 @@ def fit_trust(df, current_season, v2_features, xgb_params, season_weights):
         tr, te = past[past['season'] != s], past[past['season'] == s]
         w = tr['season'].map(season_weights).fillna(0.1)
         parts.append(pd.DataFrame({
-            'box': XGBRegressor(**xgb_params).fit(tr[BOX_FEATURES], tr['margin'], sample_weight=w).predict(te[BOX_FEATURES]),
+            'box': XGBRegressor(**xgb_params).fit(tr[BOX_M_FEATURES], tr['margin'], sample_weight=w).predict(te[BOX_M_FEATURES]),
             'kp': XGBRegressor(**xgb_params).fit(tr[v2_features], tr['margin'], sample_weight=w).predict(te[v2_features]),
             'margin': te['margin'].values, 'gp': te['box_min_gp'].values}))
     oof = pd.concat(parts, ignore_index=True)
