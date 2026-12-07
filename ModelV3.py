@@ -105,6 +105,11 @@ PBP_FEATURES = PBP.FEATURES
 BOX_M_FEATURES = BOX_FEATURES + PBP_FEATURES
 KP_FIX_FEATURES = KP_FIX_FEATURES + PBP.TIME_FEATURES
 
+import Venue as VN
+# + venue scoring effect (Dec 7 2026, Venue.py): shrunk average of earlier games' total miss at the same venue,
+# in the KenPom total correction (total RMSE 16.801 -> 16.779). 0 when the venue is unknown.
+KP_FIX_FEATURES = KP_FIX_FEATURES + VN.FEATURES
+
 
 def fit_kp_fix(df, weights):
     """Ridge model of (actual total - KenPom formula total) on rows with every KP_FIX_FEATURES value."""

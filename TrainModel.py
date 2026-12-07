@@ -559,7 +559,8 @@ def fetch_todays_games():
             if home and away:
                 games.append({'home_team': home, 'away_team': away, 'game_date': today_date,
                               'home_id': home_id, 'away_id': away_id,   # ESPN ids (= box-score team_id)
-                              'neutral_site': bool(competition.get('neutralSite', False))})
+                              'neutral_site': bool(competition.get('neutralSite', False)),
+                              'venue': (competition.get('venue') or {}).get('fullName')})   # Venue.py
         print(f"  {len(games)} upcoming games")
         if locked:
             print(f"  🔒 {locked} games already started or finished — keeping their v2/v3 picks")
@@ -727,6 +728,18 @@ def run_v3(models, df_v2, games_today, ratings_df, state, spreads, bet_params=Be
             pbp_summ = None
             df = PBP.blank(df)
             print(f"::warning::play-by-play features unavailable ({type(e).__name__}: {e}); neutral values used")
+        import Venue as VN
+        venue_vals = None
+        try:      # venue scoring effect for the KenPom total correction; 0 = no venue effect on failure
+            vgames = pd.concat([pd.read_parquet(p) for p in B.download_box(
+                seasons_3, current_season=CURRENT_SEASON, datasets=('games',)).values()], ignore_index=True)
+            df = VN.attach(df, vgames)
+            venue_vals = VN.upcoming_values(df)
+            print(f"  Venue effects attached to {int((df['venue_tot'] != 0).sum())} of {len(df)} training games "
+                  f"({len(venue_vals)} venues)")
+        except Exception as e:
+            df = VN.blank(df)
+            print(f"::warning::venue effects unavailable ({type(e).__name__}: {e}); set to 0")
         pbp_fill = df[PBP.FEATURES].median().fillna(0.0)          # missing -> training median (as in the backtest)
         df[PBP.FEATURES] = df[PBP.FEATURES].fillna(pbp_fill)
         weights, weights_used = compute_weights(df)
@@ -843,6 +856,9 @@ def run_v3(models, df_v2, games_today, ratings_df, state, spreads, bet_params=Be
                 if not quiet:
                     print(f"::warning::play-by-play features unavailable for today ({type(e).__name__}: {e})")
             Xb[PBP.FEATURES] = Xb[PBP.FEATURES].fillna(pbp_fill)
+            Xb = VN.attach_upcoming(Xb, venue_vals) if venue_vals else VN.blank(Xb)
+            if not quiet and venue_vals:
+                print(f"  Venue effects: {int((Xb['venue_tot'] != 0).sum())} of {len(Xb)} games at a known venue")
             if not quiet and len(X) > len(Xb):
                 print(f"  {len(X) - len(Xb)} game(s) skipped — team not in box-score ratings yet")
             kp = kp_model.predict(Xb[kp_features])
