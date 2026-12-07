@@ -307,3 +307,106 @@ details[open] > summary .caret { transform: rotate(180deg); }
 @media (max-width: 420px) { .gc-mrow { grid-template-columns: 1fr 56px 56px 50px; font-size: 13px; } .gc-score { font-size: 22px; } }
 .gc-src { text-align: right; padding-top: 4px; }
 .gc-mrow .res { font-size: 10px; padding: 1px 5px; margin-left: 4px; vertical-align: middle; }
+
+/* ---- sport tabs + CBB sub-tabs + home page (preview) ---- */
+.subtabs { max-width: 1240px; margin: 0 auto; padding: 0 16px; height: 40px; display: flex; gap: 4px; border-top: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
+.subtabs::-webkit-scrollbar { display: none; }
+.subtabs[hidden] { display: none; }
+.subtabs a { display: flex; align-items: center; padding: 0 12px; color: var(--muted); font-weight: 600; font-size: 14px; white-space: nowrap; border-bottom: 2px solid transparent; }
+.subtabs a:hover { color: var(--text); }
+.subtabs a.active { color: var(--text); border-bottom-color: var(--green); }
+.sport-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+.sport-card { display: flex; flex-direction: column; gap: 12px; padding: 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--card, rgba(255,255,255,.03)); color: var(--text); }
+.sport-card:hover { border-color: var(--green); }
+.sport-card.soon { opacity: .75; }
+.sc-head { display: flex; align-items: center; gap: 10px; }
+.sc-icon { font-size: 26px; }
+.sc-name { font-size: 19px; font-weight: 700; flex: 1; }
+.sc-status { font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+.sc-status.live { color: var(--green); border-color: var(--green); }
+.sc-recs { display: grid; gap: 6px; }
+.sc-recs > div { display: flex; justify-content: space-between; gap: 12px; }
+.sc-recs .k { color: var(--muted); }
+.sc-strip { margin: 0; }
+.sc-go { font-weight: 700; color: var(--green); }
+@media (max-width: 640px) { .sport-grid { grid-template-columns: 1fr; } .subtabs a { padding: 0 9px; font-size: 13px; } }
+/* home: one full-width row per sport (long rectangles, stacked) */
+.sport-grid { grid-template-columns: 1fr; gap: 14px; }
+.sport-card { display: grid; align-items: center; column-gap: 24px; row-gap: 6px;
+  grid-template-columns: minmax(230px, 1.1fr) minmax(200px, 1fr) minmax(280px, 1.4fr) auto;
+  grid-template-areas: "head recs strip go" "today recs strip go"; }
+.sport-card .sc-head { grid-area: head; } .sport-card .sc-today { grid-area: today; }
+.sport-card .sc-recs { grid-area: recs; } .sport-card .sc-strip { grid-area: strip; } .sport-card .sc-go { grid-area: go; white-space: nowrap; }
+.sport-card.soon { grid-template-columns: minmax(230px, 1.1fr) 3fr; grid-template-areas: "head note"; }
+.sport-card.soon .sc-note { grid-area: note; }
+@media (max-width: 900px) {
+  .sport-card, .sport-card.soon { grid-template-columns: 1fr; grid-template-areas: "head" "today" "recs" "strip" "go"; }
+  .sport-card.soon { grid-template-areas: "head" "note"; }
+}
+/* season records: value sits right after its label (no full-width gap) */
+.sc-recs { grid-template-columns: max-content max-content; column-gap: 14px; row-gap: 4px; justify-content: start; }
+.sc-recs > div { display: contents; }
+/* ---- top bar: sport pills (icon + name + status dot); CBB sub-tabs keep the underline style ---- */
+#sports { align-items: center; gap: 6px; }
+#sports a { height: 34px; padding: 0 12px; gap: 6px; border: 1px solid var(--line); border-radius: 999px; border-bottom-width: 1px;
+  color: var(--muted); font-size: 14px; white-space: nowrap; }
+#sports a:hover { color: var(--text); border-color: var(--line-2, var(--line)); }
+#sports a.active { background: var(--green); border-color: var(--green); color: #0b1a10; }
+#sports .sicon { font-size: 15px; line-height: 1; }
+#sports .sdot { width: 7px; height: 7px; border-radius: 50%; background: #6b7280; }
+#sports a.has-picks .sdot { background: #4ade80; box-shadow: 0 0 0 2px rgba(74, 222, 128, .25); }
+#sports a.active .sdot { box-shadow: 0 0 0 2px rgba(255, 255, 255, .6); }
+.subtabs .updated { margin-left: auto; align-self: center; white-space: nowrap; font-size: 12px; }
+@media (max-width: 720px) {
+  #sports { min-width: 0; flex: 1; overflow-x: auto; scrollbar-width: none; }
+  #sports::-webkit-scrollbar { display: none; }
+  #sports a { padding: 0 10px; font-size: 13px; }
+  .subtabs .updated { display: none; }
+}
+@media (max-width: 480px) { #sports a { padding: 0 8px; gap: 4px; } }
+.sc-yday { grid-area: yday; } .sc-yday .k { color: var(--muted); margin-right: 4px; }
+.sport-card { grid-template-areas: "head recs strip go" "today recs strip go" "yday recs strip go"; }
+@media (max-width: 900px) { .sport-card { grid-template-areas: "head" "today" "yday" "recs" "strip" "go"; } }
+.sport-card.soon { grid-template-areas: "head note"; }
+@media (max-width: 900px) { .sport-card.soon { grid-template-areas: "head" "note"; } }
+/* home CBB card v2: today line + one compact record table */
+.sport-card { grid-template-columns: minmax(230px, 1fr) minmax(320px, 1.6fr) auto;
+  grid-template-areas: "head table go" "today table go"; }
+.sc-table { grid-area: table; border-collapse: collapse; width: 100%; max-width: 520px; font-size: 14px; }
+.sc-table th, .sc-table td { padding: 5px 10px; text-align: left; white-space: nowrap; }
+.sc-table thead th { color: var(--muted); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; border-bottom: 1px solid var(--line); }
+.sc-table tbody th { color: var(--muted); font-weight: 600; }
+.sc-table tbody tr + tr td, .sc-table tbody tr + tr th { border-top: 1px solid var(--line); }
+.sc-table .u { margin-left: 6px; font-size: 12px; }
+@media (max-width: 900px) { .sport-card { grid-template-areas: "head" "today" "table" "go"; } }
+@media (max-width: 480px) { .sc-table th, .sc-table td { padding: 5px 6px; } .sc-table .u { display: block; margin: 0; } }
+.sport-card.soon { grid-template-columns: minmax(230px, 1fr) 3fr; grid-template-areas: "head note"; }
+@media (max-width: 900px) { .sport-card.soon { grid-template-columns: 1fr; grid-template-areas: "head" "note"; } }
+/* fix: stacked layout under 900px must be ONE column (the 3-column rule above was overriding it) */
+@media (max-width: 900px) { .sport-card, .sport-card.soon { grid-template-columns: 1fr; } .sc-table { max-width: none; } }
+/* Results page */
+.acc-table th, .acc-table td { white-space: nowrap; }
+.acc-table tbody th { text-align: left; color: var(--muted); font-weight: 600; }
+.legend { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 8px; font-size: 13px; color: var(--muted); }
+.legend i { display: inline-block; width: 12px; height: 3px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
+.panel .sc-table { max-width: 560px; }
+/* compact record bar on Games / 1H */
+.recbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+  margin: 0 0 14px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 12px; }
+.recbar .sc-table { width: auto; max-width: none; }
+.recbar .live-at { text-transform: none; letter-spacing: 0; font-weight: 500; color: var(--green); margin-left: 4px; }
+.recbar-go { font-weight: 700; color: var(--green); white-space: nowrap; }
+/* record bar: no table chrome — plain label / value columns */
+.recbar table, .recbar thead, .recbar tbody, .recbar tr, .recbar th, .recbar td { background: transparent !important; border: 0 !important; box-shadow: none !important; }
+.recbar .sc-table th, .recbar .sc-table td { padding: 3px 18px 3px 0; }
+.recbar .sc-table thead th { font-size: 11px; padding-bottom: 4px; }
+.recbar .sc-table tbody th { font-size: 12px; font-weight: 700; color: var(--muted); padding-right: 12px; }
+.recbar .sc-table td + td { padding-left: 18px; border-left: 1px solid var(--line) !important; }
+.recbar .sc-table thead th + th + th { padding-left: 18px; border-left: 1px solid var(--line) !important; }
+/* home card + Results records table: same plain look as the record bar (no table chrome) */
+.sport-card .sc-table, .sport-card .sc-table *, .panel .sc-table, .panel .sc-table * { background: transparent !important; box-shadow: none !important; }
+.sport-card .sc-table th, .sport-card .sc-table td, .panel .sc-table th, .panel .sc-table td { border: 0 !important; padding: 4px 18px 4px 0; }
+.sport-card .sc-table thead th, .panel .sc-table thead th { font-size: 11px; padding-bottom: 6px; }
+.sport-card .sc-table tbody th, .panel .sc-table tbody th { font-size: 12px; font-weight: 700; color: var(--muted); padding-right: 12px; }
+.sport-card .sc-table td + td, .sport-card .sc-table thead th + th + th,
+.panel .sc-table td + td, .panel .sc-table thead th + th + th { padding-left: 18px; border-left: 1px solid var(--line) !important; }

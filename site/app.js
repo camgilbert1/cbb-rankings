@@ -128,7 +128,7 @@ async function load() {
   S.meta = meta; S.teams = teams; S.games = games.filter(hasModel);
   const t = new Date(meta.generated_at);
   document.getElementById('updated').textContent =
-    'Updated ' + t.toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' ET';
+    'Data updated ' + t.toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' ET';
 }
 
 /* ---------------- live record (today only) ----------------
@@ -217,12 +217,26 @@ function liveCard(kind) {
         : `${split}${tot.w + tot.l ? `<span class="${u >= 0 ? 'pos' : 'neg'}">${unitsStr(u)}</span> · ` : ''}${pend ? pend + ' pending' : 'all graded'}`}</div>
       <div class="d live-at">${n ? when : ''}</div></div>`;
 }
+// Compact record bar for Games ('picks') and 1H ('h1'): today (live) + last 7 days, link to Results
+function recBar(kind) {
+  const mks = kind === 'h1' ? [['h1', '1H O/U']] : [['ats', 'ATS'], ['ou', 'O/U']];
+  const T = todayTally(kind), l7 = daysBack(7), wk = S.games.filter(g => l7.has(g.date));
+  const rec = (s, pend) => s.w + s.l + s.p
+    ? `<b class="num">${recStr(s)}</b><span class="u num ${s.units >= 0 ? 'pos' : 'neg'}">${unitsStr(s.units)}</span>${pend ? ` <span class="mut small">+${pend} pending</span>` : ''}`
+    : pend ? `<span class="mut">${pend} pending</span>` : '<span class="mut">—</span>';
+  const when = LIVE.err ? 'live scores unavailable' : LIVE.at
+    ? 'live ' + LIVE.at.toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }) + ' ET' : '';
+  const goMk = kind === 'h1' ? 'h1' : 'ats';
+  return `<div class="recbar" id="live-${kind}"><table class="sc-table"><thead><tr><th></th><th>Today${when ? ` <span class="live-at">${when}</span>` : ''}</th><th>Last 7 days</th></tr></thead><tbody>
+      ${mks.map(([mk, lab]) => `<tr><th>${lab}</th><td>${rec(T[mk], T[mk].pend)}</td><td>${rec(mkStats(mk, wk), 0)}</td></tr>`).join('')}</tbody></table>
+    <a class="recbar-go" href="#/cbb/results" onclick="S.ui.results=Object.assign(S.ui.results||{per:'season'},{mk:'${goMk}',date:null})">Full results →</a></div>`;
+}
 // W / L / PUSH chip on a game card's official pick box (live for today; blank until graded)
 const pickChip = (g, mk) => { const r = mk === 'h1' ? (h1Pick(liveGame(g)) || {}).result : betResult(liveGame(g), OFFICIAL, mk);
   return `<span class="pick-res" data-live="${cardId(g)}|${mk}">${r ? resChip(r) : ''}</span>`; };
 async function refreshLive() {
   await fetchLive();
-  for (const kind of ['picks', 'h1']) { const el = document.getElementById('live-' + kind); if (el) el.outerHTML = liveCard(kind); }
+  for (const kind of ['picks', 'h1']) { const el = document.getElementById('live-' + kind); if (el) el.outerHTML = recBar(kind); }
   const today = new Map(S.games.filter(g => g.date === S.meta.today).map(g => [cardId(g), g]));
   document.querySelectorAll('[data-live]').forEach(el => {
     const [id, mk] = el.dataset.live.split('|'), g = today.get(id);
@@ -240,14 +254,92 @@ function startLive() {
 }
 
 /* ---------------- router ---------------- */
-const routes = { picks: renderPicks, h1: renderH1, results: renderResults, models: renderModels, scorecard: renderModels,
+const routes = { picks: renderPicks, h1: renderH1, results: renderResults, models: renderResults, scorecard: renderResults,
                  ratings: renderRatings, team: renderTeam };
 function route() {
-  const [, name = 'picks', arg] = (location.hash || '#/picks').split('/');
-  const tab = name === 'team' ? 'ratings' : name === 'scorecard' ? 'models' : name;
-  document.querySelectorAll('#tabs a').forEach(a => a.classList.toggle('active', a.dataset.route === tab));
-  (routes[name] || renderPicks)(arg);
+  // #/ = home; #/cbb/<page>/<arg> = college basketball; #/nhl, #/nfl = other sports.
+  // Old links without a sport (#/picks, #/team/123) still open the CBB page.
+  const parts = (location.hash || '#/').replace(/^#\/?/, '').split('/').filter(Boolean);
+  let sport = parts[0] || 'home';
+  if (routes[sport]) { parts.unshift('cbb'); sport = 'cbb'; }
+  document.querySelectorAll('#sports a').forEach(a => a.classList.toggle('active', a.dataset.sport === sport));
+  document.getElementById('tabs').hidden = sport !== 'cbb';
+  document.getElementById('footer').hidden = sport !== 'cbb';
+  if (sport === 'cbb') {
+    const name = parts[1] || 'picks', arg = parts[2];
+    const tab = name === 'team' ? 'ratings' : (name === 'scorecard' || name === 'models') ? 'results' : name;
+    document.querySelectorAll('#tabs a').forEach(a => a.classList.toggle('active', a.dataset.route === tab));
+    (routes[name] || renderPicks)(arg);
+  } else if (sport === 'nhl' || sport === 'nfl') renderSoon(sport);
+  else renderHome();
   window.scrollTo(0, 0);
+}
+
+
+/* ================= shared CBB record helpers (Home card + Results) ================= */
+const h1Stats = gs => { const s = { w: 0, l: 0, p: 0, units: 0, daily: {} };
+  for (const g of gs) { const p = h1Pick(g), r = p && p.result; if (!r) continue;
+    r === 'W' ? s.w++ : r === 'L' ? s.l++ : s.p++;
+    const u = r === 'W' ? WIN_PAYOUT : r === 'L' ? -1 : 0; s.units += u; s.daily[g.date] = (s.daily[g.date] || 0) + u; }
+  s.n = s.w + s.l; s.pct = s.n ? s.w / s.n * 100 : null; return s; };
+const mkStats = (mk, gs) => mk === 'h1' ? h1Stats(gs) : betStats(OFFICIAL, gs, mk);
+const daysBack = n => { const t0 = new Date(S.meta.today + 'T12:00:00Z'), out = new Set();
+  for (let i = 1; i <= n; i++) { const d = new Date(t0); d.setUTCDate(t0.getUTCDate() - i); out.add(d.toISOString().slice(0, 10)); }
+  return out; };
+const RMK = [['ats', 'ATS'], ['ou', 'O/U'], ['h1', '1H']];
+function cbbRecordTable() {
+  const yd = dayBefore(S.meta.today), l7 = daysBack(7);
+  const periods = [S.games.filter(g => g.date === yd), S.games.filter(g => l7.has(g.date)), S.games];
+  const cell = s => s.w + s.l + s.p
+    ? `<b class="num">${recStr(s)}</b><span class="u num ${s.units >= 0 ? 'pos' : 'neg'}">${unitsStr(s.units)}</span>` : '<span class="mut">—</span>';
+  return `<table class="sc-table"><thead><tr><th></th><th>Yesterday</th><th>Last 7</th><th>Season</th></tr></thead><tbody>
+      ${RMK.map(([mk, lab]) => `<tr><th>${lab}</th>${periods.map(gs => `<td>${cell(mkStats(mk, gs))}</td>`).join('')}</tr>`).join('')}
+    </tbody></table>`;
+}
+
+/* ================= HOME (all sports) ================= */
+const SPORTS = {
+  cbb: { name: 'College Basketball', icon: '🏀', status: 'live' },
+  nhl: { name: 'NHL', icon: '🏒', status: 'In development', note: 'Building our own expected-goals model, team and goalie ratings.' },
+  nfl: { name: 'NFL', icon: '🏈', status: 'Coming later', note: 'Planned after the NHL model.' },
+};
+// Status dot on each sport tab: green = picks today, grey = nothing live yet
+function setSportDots() {
+  const today = S.games.filter(g => g.date === S.meta.today);
+  const live = { cbb: today.some(g => betOf(g, OFFICIAL) || betOf(g, OFFICIAL, 'ou') || h1Pick(g)), nhl: false, nfl: false };
+  document.querySelectorAll('#sports a[data-sport]').forEach(a => {
+    const k = a.dataset.sport; if (!(k in live)) return;
+    a.classList.toggle('has-picks', live[k]);
+    a.title = live[k] ? 'Picks today' : (SPORTS[k] && SPORTS[k].status) || '';
+  });
+}
+function renderHome() {
+  const today = S.games.filter(g => g.date === S.meta.today);
+  const nAts = today.filter(g => betOf(g, OFFICIAL)).length, nOu = today.filter(g => betOf(g, OFFICIAL, 'ou')).length;
+  const nH1 = today.filter(g => h1Pick(g)).length;
+  const season = betStats(OFFICIAL, S.games), seasonOu = betStats(OFFICIAL, S.games, 'ou');
+  const recTable = cbbRecordTable();
+  const soon = k => { const s = SPORTS[k]; return `<a class="sport-card soon" href="#/${k}">
+      <div class="sc-head"><span class="sc-icon">${s.icon}</span><span class="sc-name">${s.name}</span><span class="sc-status">${s.status}</span></div>
+      <div class="sc-note mut">${s.note}</div></a>`; };
+  $app.innerHTML = `
+    <div class="page-head"><div><h1>Hoop Penguin</h1>
+      <div class="sub">${niceDate(S.meta.today, { weekday: 'long', month: 'long', day: 'numeric' })} · model predictions by sport</div></div></div>
+    <div class="sport-grid">
+      <a class="sport-card" href="#/cbb/picks">
+        <div class="sc-head"><span class="sc-icon">🏀</span><span class="sc-name">College Basketball</span><span class="sc-status live">Live</span></div>
+        <div class="sc-today"><b class="num">${today.length}</b> games today · <b class="num">${nAts + nOu}</b> official picks
+          <span class="mut">(${nAts} ATS · ${nOu} O/U)</span> · <b class="num">${nH1}</b> 1H picks</div>
+        ${recTable}
+        <div class="sc-go">Open CBB →</div>
+      </a>
+      ${soon('nhl')}${soon('nfl')}
+    </div>`;
+}
+function renderSoon(k) {
+  const s = SPORTS[k];
+  $app.innerHTML = `<div class="page-head"><div><h1>${s.icon} ${s.name}</h1><div class="sub">${s.status}</div></div></div>
+    <div class="empty">${s.note}<br><a class="link-inline" href="#/">← Home</a></div>`;
 }
 window.addEventListener('hashchange', route);
 
@@ -260,7 +352,7 @@ const cardTop = (g, showDate) => `<span>${showDate ? esc(niceDate(g.date)) + ' �
 // Team row: logo, name + KenPom rank, record/conference, projected score (null = '—')
 function gcRow(side, score, hi = false) {
   const t = team(side.id);
-  const href = t ? `href="#/team/${side.id}"` : '';
+  const href = t ? `href="#/cbb/team/${side.id}"` : '';
   return `<div class="gc-team${hi ? ' bet-side' : ''}">${logo(side)}
     <div style="min-width:0"><a ${href} class="tname">${esc(shortName(side))}${t ? `<span class="gc-rk">#${t.kenpom.rank}</span>` : ''}</a>
     <div class="tmeta">${esc(side.record || (t && t.record) || '')}${t ? ' · ' + esc(t.conf) : ''}</div></div>
@@ -395,14 +487,7 @@ function renderPicks() {
       <select class="select" id="date">${dates.map(d => `<option value="${d}" ${d === ui.date ? 'selected' : ''}>${niceDate(d)}</option>`).join('')}</select></div>
     ${v3Ran ? '' : `<div class="notice">v3 picks unavailable for this day${S.meta.box_through ? ` (box-score data through ${esc(niceDate(S.meta.box_through))})` : ''}.</div>`}
     ${playsBar}
-    <div class="strip">
-      <div class="stat accent"><div class="k">Official picks</div><div class="v num">${nAts + nOu}</div><div class="d">${nAts} ATS · ${nOu} O/U</div></div>
-      ${tracker('ATS', season, 'ats')}
-      ${tracker('O/U', seasonOu, 'ou')}
-      ${last7Card('ats')}
-      ${last7Card('ou')}
-      ${liveCard('picks')}
-    </div>
+    ${recBar('picks')}
     <div class="controls">
       <button class="chip ${ui.filter === 'all' ? 'on' : ''}" data-f="all">All games <span class="mut">${day.length}</span></button>
       <button class="chip ${ui.filter === 'picks' ? 'on' : ''}" data-f="picks">Official picks only <span class="mut">${picks.length}</span></button>
@@ -577,7 +662,7 @@ function renderH1() {
       <div class="sub">${niceDate(ui.date, { weekday: 'long', month: 'long', day: 'numeric' })} · v3 first-half predictions · official 1H O/U picks at ${fmt(H1_OU_THRESHOLD * 100, 0)}%+ vs the 1H market line</div></div>
       <select class="select" id="date">${dates.map(d => `<option value="${d}" ${d === ui.date ? 'selected' : ''}>${niceDate(d)}</option>`).join('')}</select></div>
     ${h1PlaysBar(day, ui)}
-    ${tracker}
+    ${recBar('h1')}
     <div class="controls">
       <select class="select" id="h1sort" aria-label="Sort games">
         <option value="time" ${ui.sort === 'time' ? 'selected' : ''}>Sort: Tip time</option>
@@ -864,7 +949,7 @@ function renderRatings() {
   document.getElementById('conf').onchange = e => { ui.conf = e.target.value; renderRatings(); };
   const q = document.getElementById('q');
   q.oninput = e => { ui.q = e.target.value; const pos = e.target.selectionStart; renderRatings(); const n = document.getElementById('q'); n.focus(); n.setSelectionRange(pos, pos); };
-  document.querySelectorAll('tr[data-id]').forEach(tr => tr.onclick = () => { location.hash = `#/team/${tr.dataset.id}`; });
+  document.querySelectorAll('tr[data-id]').forEach(tr => tr.onclick = () => { location.hash = `#/cbb/team/${tr.dataset.id}`; });
 }
 
 /* ================= TEAM ================= */
@@ -902,11 +987,11 @@ function renderTeam(id) {
     const ot = team(opp.id);
     return `<tr><td class="num">${niceDate(g.date, { month: 'short', day: 'numeric' })}</td>
       <td><div class="teamcell"><span class="mut" style="width:20px">${where}</span>${logo(opp, 'logo-sm')}
-        ${ot ? `<a href="#/team/${opp.id}">${ot.kenpom.rank ? `<span class="mut">${ot.kenpom.rank}</span> ` : ''}${esc(shortName(opp))}</a>` : esc(opp.name)}</div></td>
+        ${ot ? `<a href="#/cbb/team/${opp.id}">${ot.kenpom.rank ? `<span class="mut">${ot.kenpom.rank}</span> ` : ''}${esc(shortName(opp))}</a>` : esc(opp.name)}</div></td>
       <td>${res}</td><td class="r num">${line}</td>${cells}</tr>`;
   }).join('');
   $app.innerHTML = `
-    <a class="back" href="#/ratings">← All teams</a>
+    <a class="back" href="#/cbb/ratings">← All teams</a>
     <div class="team-hero">${logo({ id: t.id, name: t.name, logo: t.logo }, 'logo-xl')}
       <div><h1>${esc(t.name)}</h1><div class="meta">${esc(t.conf)} · ${esc(t.record)}</div></div>
       <div class="ranks">
@@ -939,42 +1024,113 @@ function renderTeam(id) {
 
 /* ================= RESULTS (official picks) ================= */
 function renderResults() {
-  const ui = S.ui.results = S.ui.results || { mk: 'ats' };
-  const mk = ui.mk || 'ats', M = MARKETS[mk];
-  const dates = [...new Set(S.games.filter(g => betOf(g, OFFICIAL, mk)).map(g => g.date))].sort().reverse();
-  const head = `<div class="page-head"><div><h1>Results</h1><div class="sub">Official ${M.label} picks (v3)${dates.length ? ' · ' + niceDate(dates.includes(ui.date) ? ui.date : dates[0], { weekday: 'long', month: 'long', day: 'numeric' }) : ''} · other models on the <a href="#/models" class="link-inline">Models</a> tab</div></div>
-      <div class="controls" style="margin:0">${marketToggle(ui)}${dates.length ? `<select class="select" id="rdate">${dates.map(d => `<option value="${d}" ${d === ui.date ? 'selected' : ''}>${niceDate(d)}</option>`).join('')}</select>` : ''}</div></div>`;
-  const wire = () => document.querySelectorAll('[data-mk]').forEach(b => b.onclick = () => { ui.mk = b.dataset.mk; ui.date = null; renderResults(); });
-  if (!dates.length) { $app.innerHTML = head + `<div class="empty">No official ${M.label} picks yet.</div>`; wire(); return; }
-  if (!dates.includes(ui.date)) ui.date = dates[0];
-  const gs = S.games.filter(g => g.date === ui.date && betOf(g, OFFICIAL, mk))
-    .sort((a, b) => (a.time || '').localeCompare(b.time || ''));
-  const day = betStats(OFFICIAL, gs, mk), season = betStats(OFFICIAL, S.games, mk);
-  const last7 = new Set(dates.slice(0, 7)), wk = betStats(OFFICIAL, S.games.filter(g => last7.has(g.date)), mk);
+  const ui = S.ui.results = S.ui.results || { mk: 'ats', per: 'season' };
+  const mk = ui.mk || 'ats', mkLabel = Object.fromEntries(RMK)[mk];
+  const chips = (attr, opts, on) => `<div class="seg">${opts.map(([k, lab]) => `<button class="chip ${on === k ? 'on' : ''}" ${attr}="${k}">${lab}</button>`).join('')}</div>`;
+
+  // ---- 2. accuracy vs the line: RMSE, R², winner picked (games with both a v3 prediction and a line) ----
+  const since = ui.per === 'last30' ? daysBack(30) : null;
+  const pool = S.games.filter(g => g.final && g[OFFICIAL] && (!since || since.has(g.date)));
+  const has = v => v !== null && v !== undefined && !Number.isNaN(v);
+  const ROWS = [
+    ['Margin', g => g[OFFICIAL].home - g[OFFICIAL].away, g => has(g.spread) ? -g.spread : null, g => g.final.home - g.final.away, true],
+    ['Total', g => g[OFFICIAL].home + g[OFFICIAL].away, g => has(g.total_line) ? g.total_line : null, g => g.final.home + g.final.away, false],
+    ['1H margin', g => has(g[OFFICIAL].h1_home) ? g[OFFICIAL].h1_home - g[OFFICIAL].h1_away : null, g => g.k1h && has(g.k1h.margin) ? g.k1h.margin : null,
+      g => g.h1_final ? g.h1_final.home - g.h1_final.away : null, true],
+    ['1H total', g => has(g[OFFICIAL].h1_home) ? g[OFFICIAL].h1_home + g[OFFICIAL].h1_away : null, g => g.k1h && has(g.k1h.total) ? g.k1h.total : null,
+      g => g.h1_final ? g.h1_final.home + g.h1_final.away : null, false],
+  ];
+  const acc = ([lab, pf, lf, af, isMargin]) => {
+    const xs = pool.map(g => [pf(g), lf(g), af(g)]).filter(([p, l, y]) => has(p) && has(l) && has(y));
+    if (xs.length < 5) return `<tr><th>${lab}</th><td colspan="6" class="mut">not enough games yet</td></tr>`;
+    const ys = xs.map(x => x[2]), mean = ys.reduce((s, v) => s + v, 0) / ys.length;
+    const sst = ys.reduce((s, v) => s + (v - mean) ** 2, 0);
+    const st = k => { const sse = xs.reduce((s, x) => s + (x[k] - x[2]) ** 2, 0);
+      return { rmse: Math.sqrt(sse / xs.length), r2: sst ? 1 - sse / sst : null }; };
+    const m = st(0), l = st(1);
+    const win = k => { const d = xs.filter(x => x[2] !== 0 && x[k] !== 0); return d.length ? d.filter(x => Math.sign(x[k]) === Math.sign(x[2])).length / d.length * 100 : null; };
+    const better = (a, b, low) => (low ? a <= b : a >= b) ? 'pos' : 'neg';
+    return `<tr><th>${lab}</th><td class="num mut">${xs.length}</td>
+      <td class="num"><b class="${better(m.rmse, l.rmse, true)}">${fmt(m.rmse, 2)}</b></td><td class="num">${fmt(l.rmse, 2)}</td>
+      <td class="num"><b class="${better(m.r2, l.r2, false)}">${fmt(m.r2, 3)}</b></td><td class="num">${fmt(l.r2, 3)}</td>
+      <td class="num">${isMargin ? `${fmt(win(0), 1)}% <span class="mut">vs ${fmt(win(1), 1)}%</span>` : '<span class="mut">—</span>'}</td></tr>`;
+  };
+  const accuracy = `<div class="panel"><h2>Accuracy vs the line <small>v3 prediction vs the market line, same games</small></h2>
+    <div class="controls">${chips('data-per', [['season', 'Season'], ['last30', 'Last 30 days']], ui.per)}</div>
+    <div class="table-wrap"><table class="acc-table"><thead><tr><th></th><th>Games</th><th>v3 RMSE</th><th>Line RMSE</th><th>v3 R²</th><th>Line R²</th><th>Winner picked</th></tr></thead>
+    <tbody>${ROWS.map(acc).join('')}</tbody></table></div>
+    <div class="body mut small">RMSE = typical miss in points (lower is better); R² = share of the game-to-game swings the prediction explains (higher is better).
+      Full-game line = DraftKings / consensus; 1H line = Kalshi, then SportsGameOdds. Green = v3 at least as good as the line.</div></div>`;
+
+  // ---- 3. calibration: stated probability vs actual win rate, for the selected market ----
+  const picksOf = gs => gs.map(g => { if (mk === 'h1') { const p = h1Pick(g); return p && { g, prob: p.prob, r: p.result }; }
+    const b = betOf(g, OFFICIAL, mk); return b && { g, prob: b.prob, r: betResult(g, OFFICIAL, mk) }; }).filter(Boolean);
+  const allPicks = picksOf(S.games);
+  const bks = mk === 'h1' ? [[55, 58], [58, 62], [62, 101]] : [[60, 65], [65, 70], [70, 80], [80, 101]];
+  const calRows = bks.map(([lo, hi]) => {
+    const ps = allPicks.filter(p => p.prob * 100 >= lo && p.prob * 100 < hi && (p.r === 'W' || p.r === 'L'));
+    const lab = `${lo}–${hi > 100 ? 100 : hi}%`;
+    if (!ps.length) return `<tr><td>${lab}</td><td class="mut">—</td></tr>`;
+    const won = ps.filter(p => p.r === 'W').length / ps.length * 100, said = ps.reduce((s, p) => s + p.prob, 0) / ps.length * 100;
+    return `<tr><td>${lab}</td><td class="num">${fmt(won, 0)}% <span class="mut">won · said ${fmt(said, 0)}% · ${ps.length} graded</span>
+      <div class="calib"><span class="said" style="left:${Math.min(said, 100)}%"></span><span class="won ${won >= said ? 'ok' : 'bad'}" style="width:${Math.min(won, 100)}%"></span></div></td></tr>`;
+  }).join('');
+  const calibration = `<div class="panel"><h2>Does ${mk === 'h1' ? '55' : '60'}% really win ${mk === 'h1' ? '55' : '60'}%? <small>${mkLabel} picks: stated probability vs actual win rate</small></h2>
+    <div class="table-wrap"><table><thead><tr><th>Stated</th><th>Result</th></tr></thead><tbody>${calRows}</tbody></table></div></div>`;
+
+  // ---- 4. units chart: cumulative units, one line per market ----
+  const COL = { ats: '#7be08f', ou: '#f2c84b', h1: '#7cc4ff' };
+  const daily = Object.fromEntries(RMK.map(([k]) => [k, mkStats(k, S.games).daily]));
+  const dates = [...new Set(Object.values(daily).flatMap(d => Object.keys(d)))].sort();
+  let chart = '<div class="empty">The chart appears once there are two graded days.</div>';
+  if (dates.length >= 2) {
+    const series = RMK.map(([k, lab]) => { let c = 0; return { k, lab, pts: dates.map(d => (c += daily[k][d] || 0)) }; });
+    const all = series.flatMap(s => s.pts).concat([0]);
+    const lo = Math.floor(Math.min(...all) - 1), hi = Math.ceil(Math.max(...all) + 1);
+    const W = 1000, H = 240, P = { l: 48, r: 16, t: 14, b: 28 };
+    const x = i => P.l + i / (dates.length - 1) * (W - P.l - P.r), y = v => P.t + (hi - v) / (hi - lo) * (H - P.t - P.b);
+    const ticks = [...new Set([lo, Math.round((lo + hi) / 2), hi])];
+    chart = `<svg class="chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Cumulative units by market">
+      ${ticks.map(v => `<line x1="${P.l}" x2="${W - P.r}" y1="${y(v)}" y2="${y(v)}" stroke="#1f2b38"/><text x="${P.l - 8}" y="${y(v) + 4}" fill="#8a9aa9" font-size="12" text-anchor="end">${v > 0 ? '+' : ''}${v}u</text>`).join('')}
+      <line x1="${P.l}" x2="${W - P.r}" y1="${y(0)}" y2="${y(0)}" stroke="#3a4b5c" stroke-dasharray="4 4"/>
+      ${series.map(s => `<polyline fill="none" stroke="${COL[s.k]}" stroke-width="2.5" stroke-linejoin="round" points="${s.pts.map((v, i) => x(i).toFixed(1) + ',' + y(v).toFixed(1)).join(' ')}"/>`).join('')}
+      ${[...new Set([0, Math.floor((dates.length - 1) / 2), dates.length - 1])].map(i => `<text x="${x(i)}" y="${H - 8}" fill="#8a9aa9" font-size="12" text-anchor="middle">${niceDate(dates[i], { month: 'short', day: 'numeric' })}</text>`).join('')}
+    </svg><div class="legend">${series.map(s => `<span><i style="background:${COL[s.k]}"></i>${s.lab} ${unitsStr(s.pts[s.pts.length - 1])}</span>`).join('')}</div>`;
+  }
+  const unitsPanel = `<div class="panel"><h2>Units over the season <small>official picks, 1 unit each at −110</small></h2>${chart}</div>`;
+
+  // ---- 5. graded picks by date for the selected market ----
+  const pickDates = [...new Set(allPicks.map(p => p.g.date))].sort().reverse();
+  const gradedDates = [...new Set(allPicks.filter(p => p.r).map(p => p.g.date))].sort().reverse();
+  if (!pickDates.includes(ui.date)) ui.date = gradedDates[0] || pickDates[0];      // default: latest day with graded picks
+  const dayPicks = picksOf(S.games.filter(g => g.date === ui.date)).sort((a, b) => (a.g.time || '').localeCompare(b.g.time || ''));
+  const row = ({ g, r }) => {
+    let label, fin;
+    if (mk === 'h1') { const p = h1Pick(g); label = `1H ${p.over ? 'OVER' : 'UNDER'} ${fmt(p.line, 1)}`;
+      fin = g.h1_final ? `${esc(shortName(g.away))} ${g.h1_final.away}, ${esc(shortName(g.home))} ${g.h1_final.home} · 1H total ${g.h1_final.home + g.h1_final.away}` : null; }
+    else { const b = betOf(g, OFFICIAL, mk); label = esc(b.label) + ' ' + retroTag(b);
+      fin = g.final ? `${esc(shortName(g.away))} ${g.final.away}, ${esc(shortName(g.home))} ${g.final.home}${mk === 'ou' ? ` · total ${g.final.home + g.final.away}` : ''}` : null; }
+    fin = fin || `${esc(shortName(g.away))} ${g.neutral ? 'vs' : '@'} ${esc(shortName(g.home))} · ${esc(etTime(g.time))}`;
+    return `<div class="result-row ${r || 'pend'}"><div class="rr-main"><div class="rr-pick">${label}</div><div class="rr-final num">${fin}</div></div>
+      <div class="rr-res">${resChip(r)}</div></div>`;
+  };
+  const dayStat = mkStats(mk, S.games.filter(g => g.date === ui.date));
+  const list = `<div class="panel"><h2>Graded picks <small>${mkLabel} · ${ui.date ? niceDate(ui.date, { weekday: 'long', month: 'long', day: 'numeric' }) : ''}${dayStat.w + dayStat.l + dayStat.p ? ` · ${recStr(dayStat)} · ${unitsStr(dayStat.units)}` : ''}</small></h2>
+    ${pickDates.length ? `<div class="controls"><select class="select" id="rdate">${pickDates.map(d => `<option value="${d}" ${d === ui.date ? 'selected' : ''}>${niceDate(d)}</option>`).join('')}</select></div>
+      <div class="result-list">${dayPicks.map(row).join('')}</div>` : `<div class="empty">No ${mkLabel} picks yet.</div>`}</div>`;
+
   $app.innerHTML = `
-    ${head}
-    <div class="strip">
-      <div class="stat accent"><div class="k">${M.label} this day</div><div class="v num">${recStr(day)}</div><div class="d">${day.pending ? day.pending + ' pending · ' : ''}${day.n ? unitsStr(day.units) : 'not graded yet'}</div></div>
-      <div class="stat"><div class="k">${M.label} last ${last7.size} pick days</div><div class="v num">${recStr(wk)}</div><div class="d">${wk.n ? fmt(wk.pct, 0) + '% · ' + unitsStr(wk.units) : '—'}</div></div>
-      <div class="stat"><div class="k">Season ${M.label} record</div><div class="v num">${recStr(season)}</div><div class="d">${season.pct === null ? 'no graded picks yet' : fmt(season.pct) + '% · break-even ' + S.meta.breakeven + '%'}</div></div>
-      <div class="stat"><div class="k">Season ${M.label} units</div><div class="v num ${season.units >= 0 ? 'pos' : 'neg'}">${unitsStr(season.units)}</div><div class="d">${season.bets} picks · ${season.pending} pending</div></div>
-    </div>
-    <div class="result-list">
-      ${gs.map(g => { const b = betOf(g, OFFICIAL, mk), r = betResult(g, OFFICIAL, mk);
-        const fin = g.final
-          ? `${esc(shortName(g.away))} ${g.final.away}, ${esc(shortName(g.home))} ${g.final.home}${mk === 'ou' ? ` · total ${g.final.home + g.final.away}` : ''}`
-          : `${esc(shortName(g.away))} ${g.neutral ? 'vs' : '@'} ${esc(shortName(g.home))} · ${esc(etTime(g.time))}`;
-        return `<div class="result-row ${r || 'pend'}">
-          <div class="rr-main"><div class="rr-pick">${esc(b.label)} ${retroTag(b)}</div><div class="rr-final num">${fin}</div></div>
-          <div class="rr-res">${r ? `<span class="res ${r}">${r === 'P' ? 'PUSH' : r}</span>` : '<span class="res pend">PENDING</span>'}</div>
-        </div>`; }).join('')}
-    </div>`;
-  document.getElementById('rdate').onchange = e => { ui.date = e.target.value; renderResults(); };
-  wire();
+    <div class="page-head"><div><h1>Results</h1><div class="sub">How v3's official picks and predictions are doing · ${S.meta.season - 1}-${String(S.meta.season).slice(2)} season</div></div>
+      <div class="controls" style="margin:0">${chips('data-mk', RMK, mk)}</div></div>
+    <div class="panel"><h2>Records <small>official picks, 1 unit each at −110</small></h2>${cbbRecordTable()}</div>
+    ${accuracy}${calibration}${unitsPanel}${list}`;
+  document.querySelectorAll('[data-mk]').forEach(b => b.onclick = () => { ui.mk = b.dataset.mk; ui.date = null; renderResults(); });
+  document.querySelectorAll('[data-per]').forEach(b => b.onclick = () => { ui.per = b.dataset.per; renderResults(); });
+  const sel = document.getElementById('rdate'); if (sel) sel.onchange = e => { ui.date = e.target.value; renderResults(); };
 }
 
 /* ---------------- boot ---------------- */
-load().then(() => { route(); startLive(); }).catch(e => {
+load().then(() => { setSportDots(); route(); startLive(); }).catch(e => {
   $app.innerHTML = `<div class="empty">Could not load the data files (${esc(e.message)}).<br>
     Run <code>python BuildSite.py</code>, then serve the folder: <code>python -m http.server -d site 8000</code>.</div>`;
 });

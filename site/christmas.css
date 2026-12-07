@@ -161,3 +161,8 @@ th { background: var(--panel-2); }
 /* real mascot art (PNG): sized by height, overhangs the bar a little */
 .brand-logo { width: auto; height: 52px; margin: -4px 0 -10px; }
 @media (max-width: 480px) { .brand-logo { width: auto; height: 44px; } }
+/* sport pills in the holiday colors (preview) */
+#sports a { font-family: var(--friendly); border-bottom: 1px solid var(--line-2); }
+#sports a.active { background: var(--crimson); border-color: var(--crimson); color: #fff; }
+.subtabs a.active { color: #fff; border-bottom-color: var(--crimson); }
+.subtabs a { font-family: var(--friendly); }

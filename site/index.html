@@ -4,33 +4,38 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Hoop Penguin</title>
-  <meta name="description" content="College basketball predictions: KenPom formula, XGBoost (v2) and box-score blend (v3) picks against the spread, model scorecard, team ratings and results.">
+  <meta name="description" content="Sports model predictions. College basketball: KenPom formula, XGBoost (v2) and box-score blend (v3) picks against the spread, model scorecard, team ratings and results.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Mountains+of+Christmas:wght@700&family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css">
-  <link rel="stylesheet" href="christmas.css">  <!-- holiday theme; remove this line to go back to the default look -->
+  <link rel="stylesheet" href="styles.css?v=11">
+  <link rel="stylesheet" href="christmas.css?v=11">  <!-- holiday theme; remove this line to go back to the default look -->
   <link rel="icon" href="hoop-penguin-icon.png" type="image/png">
 </head>
 <body>
   <header class="topbar">
     <div class="topbar-inner">
-      <a class="brand" href="#/picks"><img class="brand-logo" src="hoop-penguin.png" alt="Hoop Penguin mascot" height="52"><span>Hoop<b> Penguin</b></span></a>
-      <nav class="tabs" id="tabs">
-        <a href="#/picks" data-route="picks">Games</a>
-        <a href="#/h1" data-route="h1">1H</a>
-        <a href="#/results" data-route="results">Results</a>
-        <a href="#/models" data-route="models">Models</a>
-        <a href="#/ratings" data-route="ratings">Team Ratings</a>
+      <a class="brand" href="#/"><img class="brand-logo" src="hoop-penguin.png" alt="Hoop Penguin mascot" height="52"><span>Hoop<b> Penguin</b></span></a>
+      <nav class="tabs" id="sports">
+        <a href="#/" data-sport="home"><span class="sicon">🏠</span>Home</a>
+        <a href="#/cbb/picks" data-sport="cbb"><span class="sicon">🏀</span>CBB<span class="sdot" aria-hidden="true"></span></a>
+        <a href="#/nhl" data-sport="nhl"><span class="sicon">🏒</span>NHL<span class="sdot" aria-hidden="true"></span></a>
+        <a href="#/nfl" data-sport="nfl"><span class="sicon">🏈</span>NFL<span class="sdot" aria-hidden="true"></span></a>
       </nav>
-      <div class="updated" id="updated"></div>
     </div>
+    <nav class="subtabs" id="tabs" hidden>
+      <a href="#/cbb/picks" data-route="picks">Games</a>
+      <a href="#/cbb/h1" data-route="h1">1H</a>
+      <a href="#/cbb/results" data-route="results">Results</a>
+      <a href="#/cbb/ratings" data-route="ratings">Team Ratings</a>
+      <div class="updated" id="updated"></div>
+    </nav>
   </header>
   <main id="app" class="container"><div class="loading">Loading…</div></main>
-  <footer class="footer container">
+  <footer class="footer container" id="footer">
     Official picks = v3 (box-score ratings blended with v2) bets at 60%+ to cover, 1U each at −110. Benchmarks: v2 = XGBoost on KenPom, rest &amp; form · Formula = KenPom efficiency × tempo.
     Lines from The Odds API (consensus home spread). Logos © ESPN. Not betting advice.
   </footer>
-  <script src="app.js"></script>
+  <script src="app.js?v=11"></script>
 </body>
 </html>
