@@ -151,7 +151,7 @@ th { background: var(--panel-2); }
 }
 
 /* Hoop Penguin mascot in the header */
-.brand-logo { width: 44px; height: 44px; margin: -6px 0 -8px; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .4)); }
+.brand-logo { width: 44px; height: 44px; object-fit: contain; margin: -6px 0 -8px; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .4)); }
 .brand { gap: 6px; }
 @media (max-width: 480px) { .brand-logo { width: 38px; height: 38px; } }
 /* keep the name on one line next to the penguin */

@@ -266,6 +266,13 @@ function route() {
   document.querySelectorAll('#sports a').forEach(a => a.classList.toggle('active', a.dataset.sport === sport));
   document.getElementById('tabs').hidden = sport !== 'cbb';
   document.getElementById('footer').hidden = sport !== 'cbb';
+  // NHL page has its own brand: Penguin Analytics with the hockey penguin
+  const nhl = sport === 'nhl', brand = document.querySelector('.brand');
+  if (brand) {
+    brand.querySelector('img').src = nhl ? 'nhl-penguin.png' : 'hoop-penguin.png';
+    brand.querySelector('span').innerHTML = nhl ? 'Penguin<b> Analytics</b>' : 'Hoop<b> Penguin</b>';
+  }
+  document.title = nhl ? 'Penguin Analytics' : 'Hoop Penguin';
   if (sport === 'cbb') {
     const name = parts[1] || 'picks', arg = parts[2];
     const tab = name === 'team' ? 'ratings' : (name === 'scorecard' || name === 'models') ? 'results' : name;
