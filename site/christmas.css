@@ -166,3 +166,4 @@ th { background: var(--panel-2); }
 #sports a.active { background: var(--crimson); border-color: var(--crimson); color: #fff; }
 .subtabs a.active { color: #fff; border-bottom-color: var(--crimson); }
 .subtabs a { font-family: var(--friendly); }
+.beta-pick .ob-label { color: #3b2a05; }   /* NHL beta picks: same readable dark-on-gold label as official picks */
