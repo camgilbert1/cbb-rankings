@@ -1,0 +1,71 @@
+"""
+NHL processed data <-> Databricks Volume (started Dec 8 2026), so the NHL workflow can run on GitHub.
+
+    python nhl/NHLStore.py push     local nhl_parsed files -> /Volumes/workspace/default/nhl_data/
+    python nhl/NHLStore.py pull     Volume -> local nhl_parsed (what the workflow does first)
+
+Only processed files are stored (raw game JSON stays on the PC; MoneyPuck files are never uploaded).
+Uses DATABRICKS_HOST / DATABRICKS_HTTP_PATH / DATABRICKS_TOKEN from the environment (.env locally, secrets on GitHub).
+"""
+
+import os
+import sys
+
+import requests
+from dotenv import load_dotenv
+
+load_dotenv()
+PARSED = os.path.join(os.environ.get('LOCALAPPDATA', '.'), 'HoopPenguin', 'nhl_parsed')   # same as the other nhl/ scripts
+VOLUME = '/Volumes/workspace/default/nhl_data'
+FILES = ['games.parquet', 'shots.parquet', 'goalies.parquet', 'shot_xg.parquet', 'skaters.parquet', 'lines.parquet',
+         'goalie_starters_log.parquet', 'onice.parquet', 'xg_model_20262027.json']
+
+
+def _host():
+    h = os.environ['DATABRICKS_HOST']
+    return h if h.startswith('http') else f'https://{h}'
+
+
+def _hdr():
+    return {'Authorization': f'Bearer {os.environ["DATABRICKS_TOKEN"]}'}
+
+
+def ensure_volume():
+    from databricks import sql
+    with sql.connect(server_hostname=os.environ['DATABRICKS_HOST'].replace('https://', ''),
+                     http_path=os.environ['DATABRICKS_HTTP_PATH'], access_token=os.environ['DATABRICKS_TOKEN']) as c:
+        with c.cursor() as cur:
+            cur.execute('CREATE VOLUME IF NOT EXISTS workspace.default.nhl_data')
+
+
+def push(names=None):
+    ensure_volume()
+    for f in names or FILES:
+        p = os.path.join(PARSED, f)
+        if not os.path.exists(p):
+            print(f'  skip {f} (not built)')
+            continue
+        with open(p, 'rb') as fh:
+            r = requests.put(f'{_host()}/api/2.0/fs/files{VOLUME}/{f}', headers=_hdr(), params={'overwrite': 'true'},
+                             data=fh, timeout=600)
+        r.raise_for_status()
+        print(f'  pushed {f} ({os.path.getsize(p) / 1e6:.1f} MB)')
+
+
+def pull(names=None):
+    os.makedirs(PARSED, exist_ok=True)
+    for f in names or FILES:
+        r = requests.get(f'{_host()}/api/2.0/fs/files{VOLUME}/{f}', headers=_hdr(), timeout=600, stream=True)
+        if r.status_code == 404:
+            print(f'  {f} not in the volume')
+            continue
+        r.raise_for_status()
+        with open(os.path.join(PARSED, f), 'wb') as fh:
+            for chunk in r.iter_content(1 << 20):
+                fh.write(chunk)
+        print(f'  pulled {f}')
+
+
+if __name__ == '__main__':
+    sys.stdout.reconfigure(encoding='utf-8')
+    {'push': push, 'pull': pull}.get(sys.argv[1] if len(sys.argv) > 1 else '', lambda: print(__doc__))()

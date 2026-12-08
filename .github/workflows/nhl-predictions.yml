@@ -1,0 +1,75 @@
+name: NHL Predictions
+
+# Run by hand later in the day (starting goalies are confirmed through the afternoon); safe to run again:
+# each run replaces predictions only for games that haven't started.
+# Data lives in Databricks: processed files in the nhl_data volume (NHLStore.py), predictions in nhl_predictions.
+on:
+  workflow_dispatch:
+
+env:
+  LOCALAPPDATA: ${{ github.workspace }}/nhl_work      # where the nhl/ scripts keep their files on the runner
+
+jobs:
+  predict-and-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
+      DATABRICKS_HTTP_PATH: ${{ secrets.DATABRICKS_HTTP_PATH }}
+      DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: |
+          pip install --upgrade pip
+          pip install kenpompy requests databricks-sql-connector pandas pyarrow python-dotenv pytz beautifulsoup4 cloudscraper xgboost scikit-learn scipy numpy
+
+      - name: Get NHL data from Databricks
+        run: python nhl/NHLStore.py pull
+
+      - name: Predict today's games (new games, xG, lineups, ESPN goalies + injuries)
+        run: python nhl/NHLPredict.py --save
+
+      - name: Save updated NHL data to Databricks
+        run: python nhl/NHLStore.py push
+
+      # Same site build as Deploy Site (read-only use of the daily workflow's box-score cache)
+      - name: Restore box-score cache
+        uses: actions/cache/restore@v4
+        with:
+          path: box_cache
+          key: box-cache-${{ github.run_id }}
+          restore-keys: box-cache-
+
+      - name: Build website data
+        timeout-minutes: 15
+        run: python BuildSite.py
+
+      - name: Upload website
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy-site:
+    needs: predict-and-build
+    runs-on: ubuntu-latest
+    concurrency:              # shared with the other workflows: one Pages deploy at a time
+      group: pages
+      cancel-in-progress: false
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deploy
+        uses: actions/deploy-pages@v4

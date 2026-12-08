@@ -410,3 +410,13 @@ details[open] > summary .caret { transform: rotate(180deg); }
 .sport-card .sc-table tbody th, .panel .sc-table tbody th { font-size: 12px; font-weight: 700; color: var(--muted); padding-right: 12px; }
 .sport-card .sc-table td + td, .sport-card .sc-table thead th + th + th,
 .panel .sc-table td + td, .panel .sc-table thead th + th + th { padding-left: 18px; border-left: 1px solid var(--line) !important; }
+
+/* NHL (beta) */
+.tag.beta, .sc-status.beta { background: var(--blue-bg); color: var(--blue); border-color: var(--blue); vertical-align: 4px; }
+.tag.b2b { background: var(--amber-bg); color: var(--amber); margin-left: 0; }
+.tag.g-conf { background: var(--green-bg); color: var(--green); }
+.tag.g-exp { background: var(--panel-2); color: var(--muted); }
+.gc-goalies { margin: 0 14px 12px; padding: 7px 10px; border-radius: 8px; background: var(--panel-2); border: 1px solid var(--line); font-size: 12.5px; line-height: 1.7; }
+.gc-goalies .h { color: var(--muted); font-weight: 700; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+.ev-best { font-weight: 800; background: var(--green-bg); border-radius: 5px; padding: 1px 4px; }
+.nhl-note { font-size: 12.5px; margin: -6px 0 14px; line-height: 1.5; }

@@ -13,6 +13,7 @@ Preview locally:  python BuildSite.py  then  python -m http.server -d site 8000
 
 import json
 import os
+import sys
 from collections import defaultdict
 from datetime import datetime, timedelta
 
@@ -389,6 +390,12 @@ def main():
             json.dump(obj, fh, separators=(',', ':'), default=clean)
     print(f"  wrote {len(teams)} teams, {len(games)} games "
           f"({sum(1 for g in games if g['date'] == today)} today) to {OUT}")
+    try:     # NHL tab data (nhl/NHLSite.py, from Databricks nhl_predictions); the CBB site builds without it
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'nhl'))
+        import NHLSite
+        NHLSite.build(OUT)
+    except Exception as e:
+        print(f"  (NHL data unavailable: {e})")
     if os.getenv('GITHUB_ACTIONS'):
         bust_cache(now.strftime('%Y%m%d%H%M%S'))
 

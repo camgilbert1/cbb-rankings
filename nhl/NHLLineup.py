@@ -1,0 +1,206 @@
+"""
+Lineup strength for NHL games (started Dec 8 2026): who actually dressed, valued from past box scores.
+
+    python nhl/NHLLineup.py build     raw box scores -> nhl_parsed/skaters.parquet (one row per skater per game)
+
+Why: team ratings describe the players who produced them. When stars return (Barkov, Nov 2026) or go out, the
+ratings lag for weeks. Each skater gets a pregame value from his own earlier games (any team):
+    value = expected contribution per game = shrunk rate per 60 min x his recent ice time per game
+and a team's lineup strength is the sum over the skaters who dress. The model feature is tonight's lineup strength
+minus the team's recent average lineup strength (same decay as the team ratings), i.e. "how much stronger or weaker
+than the group the rating was built on".
+"""
+
+import glob
+import gzip
+import json
+import os
+import sys
+
+import numpy as np
+import pandas as pd
+
+ROOT = os.path.join(os.environ.get('LOCALAPPDATA', '.'), 'HoopPenguin')
+RAW = os.path.join(ROOT, 'nhl_raw')
+PARSED = os.path.join(ROOT, 'nhl_parsed')
+
+
+def _mins(t):
+    m, s = (t or '0:0').split(':')
+    return int(m) + int(s) / 60
+
+
+def build(merge=False):
+    """Raw box scores -> skaters.parquet. merge=True: only the raw games present replace their rows in the existing file."""
+    rows = []
+    files = sorted(glob.glob(os.path.join(RAW, '*_box.json.gz')))
+    for n, f in enumerate(files, 1):
+        with gzip.open(f, 'rt', encoding='utf-8') as fh:
+            b = json.load(fh)
+        gid = b['id']
+        for side in ('homeTeam', 'awayTeam'):
+            team = b[side]['id']
+            for pos in ('forwards', 'defense'):
+                for p in b.get('playerByGameStats', {}).get(side, {}).get(pos, []):
+                    rows.append({'game_id': gid, 'team_id': team, 'player_id': p['playerId'], 'name': (p.get('name') or {}).get('default'),
+                                 'pos': 'D' if pos == 'defense' else 'F',
+                                 'toi': _mins(p.get('toi')), 'goals': p.get('goals', 0), 'assists': p.get('assists', 0),
+                                 'sog': p.get('sog', 0), 'plus_minus': p.get('plusMinus', 0),
+                                 'blocks': p.get('blockedShots', 0), 'hits': p.get('hits', 0),
+                                 'takeaways': p.get('takeaways', 0), 'giveaways': p.get('giveaways', 0)})
+        if n % 2000 == 0:
+            print(f'  {n}/{len(files)}', flush=True)
+    s = pd.DataFrame(rows)
+    # individual xG (unblocked shots, no empty net) from our own model
+    sh = pd.read_parquet(os.path.join(PARSED, 'shots.parquet'), columns=['game_id', 'event_id', 'shooter_id'])
+    xg = pd.read_parquet(os.path.join(PARSED, 'shot_xg.parquet'), columns=['game_id', 'event_id', 'xg', 'empty_net'])
+    ix = xg[xg['empty_net'] == 0].merge(sh, on=['game_id', 'event_id']).groupby(['game_id', 'shooter_id'])['xg'].sum()
+    ix = ix.rename('ixg').reset_index().rename(columns={'shooter_id': 'player_id'})
+    s = s.merge(ix, on=['game_id', 'player_id'], how='left').fillna({'ixg': 0.0})
+    path = os.path.join(PARSED, 'skaters.parquet')
+    if merge and os.path.exists(path):
+        old = pd.read_parquet(path)
+        s = pd.concat([old[~old['game_id'].isin(s['game_id'])], s], ignore_index=True)
+    s.to_parquet(path, index=False)
+    print(f'skaters: {len(s)} rows, {s["player_id"].nunique()} players')
+
+
+H_PLAYER = 40           # player decay, in his games
+K_MIN = 600.0           # shrink rates toward the position average with this many minutes
+H_TEAM = 20             # team lineup average decay (same as the team ratings)
+VALUES = ['v_prod', 'v_tg']
+FEATURES = ['rel_v_prod', 'o_rel_v_prod', 'rel_v_tg', 'o_rel_v_tg']
+# Tested Dec 8 2026 (honest, 3 test seasons): own xG + 0.6 x assists ("prod") 0.6696 -> 0.6687 win log loss,
+# + takeaways - giveaways 0.6682. Points-based similar; plus-minus, blocks, hits: nothing.
+
+
+def _load():
+    s = pd.read_parquet(os.path.join(PARSED, 'skaters.parquet'))
+    g = pd.read_parquet(os.path.join(PARSED, 'games.parquet'), columns=['game_id', 'game_date'])
+    s = s.merge(g, on='game_id').sort_values(['game_date', 'game_id']).reset_index(drop=True)
+    s['prod'] = s['ixg'] + 0.6 * s['assists']
+    s['tg'] = s['takeaways'] - s['giveaways']
+    s['one'] = 1.0
+    return s
+
+
+def _decayed(s, cols, include_current=False):
+    """Per player, decayed sums of earlier games (or through this game if include_current)."""
+    a = 1 - 0.5 ** (1 / H_PLAYER)
+    out = {c: np.zeros(len(s)) for c in cols}
+    for _, idx in s.groupby('player_id').indices.items():
+        for c in cols:
+            v, acc, o = s[c].values[idx], 0.0, out[c]
+            for k, i in enumerate(idx):
+                if include_current:
+                    acc = acc * (1 - a) + v[k]
+                    o[i] = acc
+                else:
+                    o[i] = acc
+                    acc = acc * (1 - a) + v[k]
+    return out
+
+
+def _value(s, d):
+    """Expected per-game contribution: shrunk rate per minute x recent minutes per game."""
+    n, toi = d['one'], d['toi']
+    base = np.where(s['pos'] == 'D', 16.0, 12.0)
+    toi_pg = np.where(n > 0, toi / np.maximum(n, 1e-9), base)
+    toi_pg = np.where(n < 1, base * (1 - n) + toi_pg * n, toi_pg)
+    prior = (s.groupby('pos')['prod'].sum() / s.groupby('pos')['toi'].sum())
+    v_prod = (d['prod'] + s['pos'].map(prior).values * K_MIN) / (toi + K_MIN) * toi_pg
+    v_tg = d['tg'] / (toi + K_MIN) * toi_pg
+    return v_prod, v_tg
+
+
+def team_features():
+    """Per (game, team): lineup strength of the skaters who dressed minus the team's recent average lineup."""
+    s = _load()
+    d = _decayed(s, ['one', 'toi', 'prod', 'tg'])
+    s['v_prod'], s['v_tg'] = _value(s, d)
+    L = s.groupby(['game_id', 'team_id', 'game_date'])[VALUES].sum().reset_index().sort_values(['game_date', 'game_id'])
+    return _relative(L)
+
+
+def _relative(L):
+    L = L.sort_values(['game_date', 'game_id'])
+    pre = L.groupby('team_id')[VALUES].transform(lambda c: c.shift(1).ewm(halflife=H_TEAM, min_periods=1).mean())
+    for c in VALUES:
+        L['rel_' + c] = L[c] - pre[c]
+    return L
+
+
+def upcoming_features(up, out_players=()):
+    """Tonight's rows: each team's last lineup minus players listed out (ESPN injuries), valued with every game so
+    far. up: game_id, game_date, home_id, away_id. Returns game_id, team_id, rel_v_prod, rel_v_tg."""
+    s = _load()
+    d = _decayed(s, ['one', 'toi', 'prod', 'tg'], include_current=True)
+    vp, vt = _value(s, d)
+    s['v_prod'], s['v_tg'] = vp, vt
+    cur = s.groupby('player_id').tail(1).set_index('player_id')[['v_prod', 'v_tg']]
+    pre = _decayed(s, ['one', 'toi', 'prod', 'tg'])
+    s['v_prod'], s['v_tg'] = _value(s, pre)
+    L = s.groupby(['game_id', 'team_id', 'game_date'])[VALUES].sum().reset_index()
+    out_players = set(out_players)
+    rows = []
+    for _, g in up.iterrows():
+        for team in (g['home_id'], g['away_id']):
+            last_gid = s[s['team_id'] == team]['game_id'].max()
+            lineup = s[(s['team_id'] == team) & (s['game_id'] == last_gid)]['player_id']
+            lineup = [p for p in lineup if p not in out_players]
+            v = cur.reindex(lineup).fillna(0).sum()
+            rows.append({'game_id': g['game_id'], 'team_id': team, 'game_date': g['game_date'],
+                         'v_prod': v['v_prod'], 'v_tg': v['v_tg'], 'n_dressed': len(lineup)})
+    tonight = pd.DataFrame(rows)
+    both = _relative(pd.concat([L, tonight.drop(columns='n_dressed')], ignore_index=True))
+    res = both[both['game_id'].isin(up['game_id'])][['game_id', 'team_id', 'rel_v_prod', 'rel_v_tg']]
+    return res.merge(tonight[['game_id', 'team_id', 'n_dressed']], on=['game_id', 'team_id'])
+
+
+INJURIES = 'https://site.api.espn.com/apis/site/v2/sports/hockey/nhl/injuries'
+OUT_STATUSES = ('Out', 'Injured Reserve')      # Day-To-Day players are assumed to play
+
+
+def injured_out():
+    """ESPN's current injury list -> (set of NHL player ids listed Out / IR among recent skaters, table of all listed).
+    Matched by team + first initial + last name, accents ignored."""
+    import unicodedata
+    import requests
+    from NHLLines import ABBR
+    plain = lambda x: unicodedata.normalize('NFKD', x or '').encode('ascii', 'ignore').decode().lower()  # noqa: E731
+    j = requests.get(INJURIES, headers={'User-Agent': 'hobby-nhl-model/0.1'}, timeout=30).json()
+    s = _load()
+    g = pd.read_parquet(os.path.join(PARSED, 'games.parquet'))
+    abbr = {**dict(zip(g['home_id'], g['home_abbrev'])), **dict(zip(g['away_id'], g['away_abbrev']))}
+    recent = s[s['game_date'] >= s['game_date'].max()[:4]].groupby('player_id').tail(1)
+    recent = recent.assign(key=recent['name'].map(plain), team=recent['team_id'].map(abbr))
+    rows = []
+    for t in j.get('injuries', []):
+        for i in t.get('injuries', []):
+            a = i.get('athlete') or {}
+            team = ABBR.get(((a.get('team') or {}).get('abbreviation')) or '', None)
+            key = plain(f"{(a.get('firstName') or ' ')[0]}. {a.get('lastName') or ''}")
+            m = recent[recent['key'] == key]
+            if len(m) > 1 and team:
+                m = m[m['team'] == team]
+            rows.append({'name': a.get('displayName'), 'status': i.get('status'), 'return': (i.get('details') or {}).get('returnDate'),
+                         'player_id': int(m['player_id'].iloc[0]) if len(m) == 1 else None,
+                         'team': m['team'].iloc[0] if len(m) == 1 else team})
+    inj = pd.DataFrame(rows)
+    out = set(inj[inj['status'].isin(OUT_STATUSES) & inj['player_id'].notna()]['player_id'].astype(int))
+    return out, inj
+
+
+def attach(t, feats):
+    """Add own and opponent lineup features to a ratings frame (missing -> 0)."""
+    f = feats[['game_id', 'team_id', 'rel_v_prod', 'rel_v_tg']]
+    t = t.drop(columns=[c for c in FEATURES if c in t.columns]).merge(f, on=['game_id', 'team_id'], how='left')
+    t = t.merge(f.rename(columns={'team_id': 'opp_id', 'rel_v_prod': 'o_rel_v_prod', 'rel_v_tg': 'o_rel_v_tg'}),
+                on=['game_id', 'opp_id'], how='left')
+    t[FEATURES] = t[FEATURES].fillna(0.0)
+    return t
+
+
+if __name__ == '__main__':
+    sys.stdout.reconfigure(encoding='utf-8')
+    {'build': build}.get(sys.argv[1] if len(sys.argv) > 1 else '', lambda: print(__doc__))()

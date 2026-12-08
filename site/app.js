@@ -126,6 +126,7 @@ async function load() {
   const get = p => fetch(`data/${p}.json`, { cache: 'no-store' }).then(r => { if (!r.ok) throw new Error(p); return r.json(); });
   const [meta, teams, games] = await Promise.all([get('meta'), get('teams'), get('games')]);
   S.meta = meta; S.teams = teams; S.games = games.filter(hasModel);
+  S.nhl = await get('nhl').catch(() => null);   // NHL page data (NHLSite.py); the CBB site works without it
   const t = new Date(meta.generated_at);
   document.getElementById('updated').textContent =
     'Data updated ' + t.toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' ET';
@@ -270,7 +271,8 @@ function route() {
     const tab = name === 'team' ? 'ratings' : (name === 'scorecard' || name === 'models') ? 'results' : name;
     document.querySelectorAll('#tabs a').forEach(a => a.classList.toggle('active', a.dataset.route === tab));
     (routes[name] || renderPicks)(arg);
-  } else if (sport === 'nhl' || sport === 'nfl') renderSoon(sport);
+  } else if (sport === 'nhl') renderNHL();
+  else if (sport === 'nfl') renderSoon(sport);
   else renderHome();
   window.scrollTo(0, 0);
 }
@@ -300,13 +302,13 @@ function cbbRecordTable() {
 /* ================= HOME (all sports) ================= */
 const SPORTS = {
   cbb: { name: 'College Basketball', icon: '🏀', status: 'live' },
-  nhl: { name: 'NHL', icon: '🏒', status: 'In development', note: 'Building our own expected-goals model, team and goalie ratings.' },
+  nhl: { name: 'NHL', icon: '🏒', status: 'Beta', note: 'Our own expected-goals model with team, lineup and goalie ratings. Predictions only, no official picks yet.' },
   nfl: { name: 'NFL', icon: '🏈', status: 'Coming later', note: 'Planned after the NHL model.' },
 };
 // Status dot on each sport tab: green = picks today, grey = nothing live yet
 function setSportDots() {
   const today = S.games.filter(g => g.date === S.meta.today);
-  const live = { cbb: today.some(g => betOf(g, OFFICIAL) || betOf(g, OFFICIAL, 'ou') || h1Pick(g)), nhl: false, nfl: false };
+  const live = { cbb: today.some(g => betOf(g, OFFICIAL) || betOf(g, OFFICIAL, 'ou') || h1Pick(g)), nhl: nhlToday().length > 0, nfl: false };
   document.querySelectorAll('#sports a[data-sport]').forEach(a => {
     const k = a.dataset.sport; if (!(k in live)) return;
     a.classList.toggle('has-picks', live[k]);
@@ -333,13 +335,81 @@ function renderHome() {
         ${recTable}
         <div class="sc-go">Open CBB →</div>
       </a>
-      ${soon('nhl')}${soon('nfl')}
+      ${nhlHomeCard()}${soon('nfl')}
     </div>`;
 }
 function renderSoon(k) {
   const s = SPORTS[k];
   $app.innerHTML = `<div class="page-head"><div><h1>${s.icon} ${s.name}</h1><div class="sub">${s.status}</div></div></div>
     <div class="empty">${s.note}<br><a class="link-inline" href="#/">← Home</a></div>`;
+}
+/* ================= NHL (beta) =================
+   Data: data/nhl.json from NHLSite.py (Databricks nhl_predictions, written by NHLPredict.py). The NHL run happens
+   later in the day and can be re-run as goalies are confirmed; each run replaces games that haven't started.
+   No official picks yet: "Value" = expected return per 1u at the Vegas price if our odds are right. */
+const nhlDates = () => S.nhl ? [...new Set(S.nhl.games.map(g => g.date))].sort().reverse() : [];
+const nhlToday = () => { const d = nhlDates()[0]; return d ? S.nhl.games.filter(g => g.date === d) : []; };
+const odds = x => has(x) ? (x > 0 ? '+' : '') + Math.round(x) : '—';
+const evCell = (ev, best) => has(ev) ? `<span class="num ${ev > 0 ? 'pos' : 'mut'}${best ? ' ev-best' : ''}">${ev > 0 ? '+' : ''}${(ev * 100).toFixed(1)}%</span>` : '<span>—</span>';
+function nhlRow(s, hi) {
+  return `<div class="gc-team${hi ? ' bet-side' : ''}"><img class="logo" loading="lazy" src="${esc(s.logo)}" alt="">
+    <div style="min-width:0"><span class="tname">${esc(s.name)}</span>
+    <div class="tmeta">${s.b2b ? '<span class="tag b2b">B2B</span> ' : ''}${esc(s.abbr)}</div></div>
+    <div class="gc-score num">${fmt(s.pred)}</div></div>`;
+}
+function goalieLine(s) {
+  const g = s.goalie || {};
+  if (!g.name) return `<div><b>${esc(s.abbr)}:</b> <span class="mut">starter not listed (league-average goalie used)</span></div>`;
+  const conf = g.status === 'Confirmed';
+  return `<div><b>${esc(s.abbr)}:</b> ${esc(g.name)} <span class="tag ${conf ? 'g-conf' : 'g-exp'}">${esc(g.status || '?')}</span>
+    <span class="num ${g.rating > 0.02 ? 'pos' : g.rating < -0.02 ? 'neg' : 'mut'}" title="Share of expected goals saved above an average goalie (career, shrunk)">${sgn(g.rating * 100, 0)}% vs avg</span></div>`;
+}
+function nhlCard(g) {
+  const a = g.away, h = g.home;
+  const evs = [a.ev, h.ev, g.ev_over, g.ev_under].filter(has), best = Math.max(...evs);
+  const isBest = v => has(v) && v > 0 && v === best;
+  const rows = [
+    [`${esc(a.abbr)} ML`, odds(a.ml), odds(a.model_ml), evCell(a.ev, isBest(a.ev))],
+    [`${esc(h.abbr)} ML`, odds(h.ml), odds(h.model_ml), evCell(h.ev, isBest(h.ev))]];
+  if (has(g.total)) {
+    rows.push([`Over ${fmt(g.total)}`, odds(g.over_odds ?? -110), odds(g.p_over >= 0.5 ? -100 * g.p_over / (1 - g.p_over) : 100 * (1 - g.p_over) / g.p_over), evCell(g.ev_over, isBest(g.ev_over))]);
+    rows.push([`Under ${fmt(g.total)}`, odds(g.under_odds ?? -110), odds((1 - g.p_over) >= 0.5 ? -100 * (1 - g.p_over) / g.p_over : 100 * g.p_over / (1 - g.p_over)), evCell(g.ev_under, isBest(g.ev_under))]);
+  }
+  const market = `<div class="gc-market"><div class="gc-mrow gc-mhead"><span></span><span>${esc(g.book || 'Vegas')}</span><span>Model</span><span>Value</span></div>
+    ${rows.map(([l, v, m, e]) => `<div class="gc-mrow"><span>${l}</span><span class="num">${v}</span><span class="num gc-model">${m}</span>${e}</div>`).join('')}
+    <div class="gc-mrow"><span>Expected total</span><span></span><span class="num gc-model">${fmt(g.exp_total, 2)}</span><span></span></div></div>`;
+  const lineup = [a, h].filter(s => has(s.lineup) && Math.abs(s.lineup) >= 0.4)
+    .map(s => `<div><b>${esc(s.abbr)}</b> lineup ${s.lineup > 0 ? 'stronger' : 'weaker'} than its recent games <span class="num mut">(${sgn(s.lineup, 2)})</span></div>`).join('');
+  const goalies = `<div class="gc-goalies"><div class="h">Starting goalies</div>${goalieLine(a)}${goalieLine(h)}${lineup ? `<div class="h" style="margin-top:6px">Lineup</div>${lineup}` : ''}</div>`;
+  return `<div class="card nhl-card"><div class="card-top"><span>${esc(etTime(g.time))}</span><span class="mut">${has(best) && best > 0 ? 'Model sees value' : ''}</span></div>
+    <div class="gc-teams"><div class="gc-head">Projected score</div>${nhlRow(a, g.p_home < 0.5)}${nhlRow(h, g.p_home >= 0.5)}</div>
+    ${gcWin({ away: { short: a.abbr }, home: { short: h.abbr } }, 'Win chance', g.p_home)}${market}${goalies}</div>`;
+}
+function renderNHL() {
+  const dates = nhlDates();
+  if (!dates.length) { renderSoon('nhl'); return; }
+  const ui = S.ui.nhl = S.ui.nhl || {};
+  const day = dates.includes(ui.day) ? ui.day : dates[0];
+  const gs = S.nhl.games.filter(g => g.date === day).sort((x, y) => (x.time || '').localeCompare(y.time || ''));
+  const conf = gs.reduce((n, g) => n + [g.away, g.home].filter(s => s.goalie && s.goalie.status === 'Confirmed').length, 0);
+  const run = S.nhl.last_run ? new Date(S.nhl.last_run).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' ET' : '—';
+  $app.innerHTML = `
+    <div class="page-head"><div><h1>🏒 NHL <span class="tag beta">BETA</span></h1>
+      <div class="sub">${niceDate(day, { weekday: 'long', month: 'long', day: 'numeric' })} · ${gs.length} games · ${conf} of ${gs.length * 2} goalies confirmed · model run ${run}</div></div></div>
+    <div class="controls">${dates.slice(0, 3).map(d => `<button class="chip${d === day ? ' on' : ''}" data-day="${d}">${esc(niceDate(d))}</button>`).join('')}</div>
+    <div class="nhl-note mut">Predictions only, no official picks yet. <b>Model</b> = our fair odds (no sportsbook cut). <b>Value</b> = expected return per 1 unit at the listed price if our odds are right.
+      Goalies marked <i>Expected</i> can change; the model is re-run as starters are confirmed.</div>
+    <div class="cards">${gs.map(nhlCard).join('')}</div>`;
+  $app.querySelectorAll('[data-day]').forEach(b => b.onclick = () => { ui.day = b.dataset.day; renderNHL(); });
+}
+function nhlHomeCard() {
+  const s = SPORTS.nhl, gs = nhlToday();
+  if (!gs.length) return `<a class="sport-card soon" href="#/nhl"><div class="sc-head"><span class="sc-icon">${s.icon}</span><span class="sc-name">${s.name}</span><span class="sc-status">${s.status}</span></div><div class="sc-note mut">${s.note}</div></a>`;
+  const val = gs.filter(g => [g.away.ev, g.home.ev, g.ev_over, g.ev_under].some(v => has(v) && v > 0.03)).length;
+  const conf = gs.reduce((n, g) => n + [g.away, g.home].filter(x => x.goalie && x.goalie.status === 'Confirmed').length, 0);
+  return `<a class="sport-card" href="#/nhl"><div class="sc-head"><span class="sc-icon">${s.icon}</span><span class="sc-name">${s.name}</span><span class="sc-status beta">Beta</span></div>
+    <div class="sc-today"><b class="num">${gs.length}</b> games ${niceDate(gs[0].date) } · <b class="num">${val}</b> with model value (3%+) · <b class="num">${conf}</b>/${gs.length * 2} goalies confirmed</div>
+    <div class="sc-note mut">Predictions only, no official picks yet.</div><div class="sc-go">Open NHL →</div></a>`;
 }
 window.addEventListener('hashchange', route);
 
