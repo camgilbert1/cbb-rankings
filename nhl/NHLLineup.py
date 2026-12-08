@@ -68,10 +68,14 @@ def build(merge=False):
 H_PLAYER = 40           # player decay, in his games
 K_MIN = 600.0           # shrink rates toward the position average with this many minutes
 H_TEAM = 20             # team lineup average decay (same as the team ratings)
-VALUES = ['v_prod', 'v_tg']
-FEATURES = ['rel_v_prod', 'o_rel_v_prod', 'rel_v_tg', 'o_rel_v_tg']
+K_ON = 1200.0          # on-ice ratings: shrink with this many 5-on-5 minutes
+VALUES = ['v_prod', 'v_tg', 'v_on']
+FEATURES = ['rel_v_prod', 'o_rel_v_prod', 'rel_v_tg', 'o_rel_v_tg', 'rel_v_on', 'o_rel_v_on']
 # Tested Dec 8 2026 (honest, 3 test seasons): own xG + 0.6 x assists ("prod") 0.6696 -> 0.6687 win log loss,
 # + takeaways - giveaways 0.6682. Points-based similar; plus-minus, blocks, hits: nothing.
+# + on-ice (shift charts, NHLOnIce.py): 5-on-5 xG for minus against while he's on the ice, relative to his team with
+#   him off the ice, shrunk (K_ON minutes) x his 5-on-5 minutes per game: 0.6678 -> 0.6669 (better 24-25 and 26-27,
+#   slightly worse 25-26; added Dec 8 2026 as model V4).
 
 
 def _load():
@@ -113,13 +117,40 @@ def _value(s, d):
     return v_prod, v_tg
 
 
+def _onice(include_current=False):
+    """Each skater's on-ice value per game from onice.parquet (before the game, or through it if include_current)."""
+    path = os.path.join(PARSED, 'onice.parquet')
+    if not os.path.exists(path):
+        return None
+    o = pd.read_parquet(path)
+    g = pd.read_parquet(os.path.join(PARSED, 'games.parquet'), columns=['game_id', 'game_date'])
+    o = o.merge(g, on='game_id').sort_values(['game_date', 'game_id']).reset_index(drop=True)
+    off = (o['tm_toi5'] - o['toi5']).clip(lower=1)
+    o['rf'] = o['xgf5'] - o['toi5'] * (o['tm_xgf5'] - o['xgf5']) / off     # xG for above his team's off-ice rate
+    o['ra'] = o['xga5'] - o['toi5'] * (o['tm_xga5'] - o['xga5']) / off     # xG against above off-ice rate
+    o['one'] = 1.0
+    d = _decayed(o, ['one', 'toi5', 'rf', 'ra'], include_current)
+    toi_pg = np.where(d['one'] > 0, d['toi5'] / np.maximum(d['one'], 1e-9), 12.0)
+    o['v_on'] = (d['rf'] - d['ra']) / (d['toi5'] + K_ON) * toi_pg
+    return o[['game_id', 'player_id', 'team_id', 'game_date', 'v_on']]
+
+
+def _with_onice(L, include_current=False):
+    o = _onice(include_current)
+    if o is None:
+        L['v_on'] = np.nan
+        return L
+    lo = o.groupby(['game_id', 'team_id'])['v_on'].sum().reset_index()
+    return L.merge(lo, on=['game_id', 'team_id'], how='left')
+
+
 def team_features():
     """Per (game, team): lineup strength of the skaters who dressed minus the team's recent average lineup."""
     s = _load()
     d = _decayed(s, ['one', 'toi', 'prod', 'tg'])
     s['v_prod'], s['v_tg'] = _value(s, d)
-    L = s.groupby(['game_id', 'team_id', 'game_date'])[VALUES].sum().reset_index().sort_values(['game_date', 'game_id'])
-    return _relative(L)
+    L = s.groupby(['game_id', 'team_id', 'game_date'])[['v_prod', 'v_tg']].sum().reset_index()
+    return _relative(_with_onice(L))
 
 
 def _relative(L):
@@ -140,7 +171,9 @@ def upcoming_features(up, out_players=()):
     cur = s.groupby('player_id').tail(1).set_index('player_id')[['v_prod', 'v_tg']]
     pre = _decayed(s, ['one', 'toi', 'prod', 'tg'])
     s['v_prod'], s['v_tg'] = _value(s, pre)
-    L = s.groupby(['game_id', 'team_id', 'game_date'])[VALUES].sum().reset_index()
+    L = _with_onice(s.groupby(['game_id', 'team_id', 'game_date'])[['v_prod', 'v_tg']].sum().reset_index())
+    on_now = _onice(include_current=True)
+    cur_on = on_now.groupby('player_id')['v_on'].last() if on_now is not None else pd.Series(dtype=float)
     out_players = set(out_players)
     rows = []
     for _, g in up.iterrows():
@@ -150,10 +183,11 @@ def upcoming_features(up, out_players=()):
             lineup = [p for p in lineup if p not in out_players]
             v = cur.reindex(lineup).fillna(0).sum()
             rows.append({'game_id': g['game_id'], 'team_id': team, 'game_date': g['game_date'],
-                         'v_prod': v['v_prod'], 'v_tg': v['v_tg'], 'n_dressed': len(lineup)})
+                         'v_prod': v['v_prod'], 'v_tg': v['v_tg'], 'v_on': cur_on.reindex(lineup).fillna(0).sum(),
+                         'n_dressed': len(lineup)})
     tonight = pd.DataFrame(rows)
     both = _relative(pd.concat([L, tonight.drop(columns='n_dressed')], ignore_index=True))
-    res = both[both['game_id'].isin(up['game_id'])][['game_id', 'team_id', 'rel_v_prod', 'rel_v_tg']]
+    res = both[both['game_id'].isin(up['game_id'])][['game_id', 'team_id', 'rel_v_prod', 'rel_v_tg', 'rel_v_on']]
     return res.merge(tonight[['game_id', 'team_id', 'n_dressed']], on=['game_id', 'team_id'])
 
 
@@ -193,10 +227,10 @@ def injured_out():
 
 def attach(t, feats):
     """Add own and opponent lineup features to a ratings frame (missing -> 0)."""
-    f = feats[['game_id', 'team_id', 'rel_v_prod', 'rel_v_tg']]
+    own = ['rel_' + v for v in VALUES]
+    f = feats[['game_id', 'team_id'] + own]
     t = t.drop(columns=[c for c in FEATURES if c in t.columns]).merge(f, on=['game_id', 'team_id'], how='left')
-    t = t.merge(f.rename(columns={'team_id': 'opp_id', 'rel_v_prod': 'o_rel_v_prod', 'rel_v_tg': 'o_rel_v_tg'}),
-                on=['game_id', 'opp_id'], how='left')
+    t = t.merge(f.rename(columns={'team_id': 'opp_id', **{c: 'o_' + c for c in own}}), on=['game_id', 'opp_id'], how='left')
     t[FEATURES] = t[FEATURES].fillna(0.0)
     return t
 

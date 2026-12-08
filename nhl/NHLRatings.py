@@ -177,6 +177,8 @@ V1 = ['home', 'l_r_xgf', 'l_o_xga', 'l_r_gf', 'l_o_ga', 'goalie_rating']
 V2 = V1 + ['b2b', 'o_b2b', 'l_s_xgf', 'l_os_xga', 'w_s_xgf', 'w_os_xga', 'lg_trend']
 # v3 (Dec 8 2026): + lineup strength vs the team's recent lineups (NHLLineup: own xG + assists, takeaways - giveaways)
 V3 = V2 + ['rel_v_prod', 'o_rel_v_prod', 'rel_v_tg', 'o_rel_v_tg']
+# v4 (Dec 8 2026): + on-ice lineup strength from shift charts (NHLOnIce / NHLLineup v_on)
+V4 = V3 + ['rel_v_on', 'o_rel_v_on']
 
 
 def _metrics(name, d, lam):
@@ -204,7 +206,7 @@ def backtest():
     from sklearn.linear_model import PoissonRegressor
     d = frame(20)
     sets = {'goals only': ['home', 'l_r_gf', 'l_o_ga'], 'v1: xG + goals + goalie': V1,
-            'v2: + b2b, season xG, trend': V2, 'v3: + lineup strength': V3}
+            'v2: + b2b, season xG, trend': V2, 'v3: + lineup strength': V3, 'v4: + on-ice lineup': V4}
     for season in (20242025, 20252026, 20262027):
         tr, te = d[(d['season'] < season) & (d['season'] > 20212022)], d[d['season'] == season]
         print(f' test {season}')
@@ -213,10 +215,10 @@ def backtest():
         for name, cols in sets.items():
             m = PoissonRegressor(alpha=1e-6, max_iter=2000).fit(tr[cols], tr['gf'])
             _metrics(name, te, m.predict(te[cols]))
-    m = PoissonRegressor(alpha=1e-6, max_iter=2000).fit(d[d['season'] > 20212022][V3], d[d['season'] > 20212022]['gf'])
+    m = PoissonRegressor(alpha=1e-6, max_iter=2000).fit(d[d['season'] > 20212022][V4], d[d['season'] > 20212022]['gf'])
     base = d['gf'].mean()
-    for c in ('b2b', 'o_b2b', 'home', 'rel_v_prod', 'o_rel_v_prod'):
-        print(f'  effect of {c}: {base * (np.exp(m.coef_[V3.index(c)]) - 1):+.3f} goals for the team')
+    for c in ('b2b', 'o_b2b', 'home', 'rel_v_prod', 'o_rel_v_prod', 'rel_v_on', 'o_rel_v_on'):
+        print(f'  effect of {c}: {base * (np.exp(m.coef_[V4.index(c)]) - 1):+.3f} goals for the team')
 
 
 if __name__ == '__main__':

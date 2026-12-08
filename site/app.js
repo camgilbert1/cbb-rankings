@@ -391,7 +391,7 @@ function nhlCard(g) {
   const lineup = [a, h].filter(s => has(s.lineup) && Math.abs(s.lineup) >= 0.4)
     .map(s => `<div><b>${esc(s.abbr)}</b> lineup ${s.lineup > 0 ? 'stronger' : 'weaker'} than its recent games <span class="num mut">(${sgn(s.lineup, 2)})</span></div>`).join('');
   const goalies = `<div class="gc-goalies"><div class="h">Starting goalies</div>${goalieLine(a)}${goalieLine(h)}${lineup ? `<div class="h" style="margin-top:6px">Lineup</div>${lineup}` : ''}</div>`;
-  return `<div class="card nhl-card"><div class="card-top"><span>${esc(etTime(g.time))}</span><span class="mut">${has(best) && best > 0 ? 'Model sees value' : ''}</span></div>
+  return `<div class="card nhl-card"><div class="card-top"><span>${esc(etTime(g.time))}</span><span class="mut">${!(g.picks && g.picks.length) && has(best) && best > 0 ? 'Watching' : ''}</span></div>
     <div class="gc-teams"><div class="gc-head">Projected score</div>${nhlRow(a, g.p_home < 0.5)}${nhlRow(h, g.p_home >= 0.5)}</div>
     ${gcWin({ away: { short: a.abbr }, home: { short: h.abbr } }, 'Win chance', g.p_home)}${market}${goalies}${nhlPicks(g)}</div>`;
 }

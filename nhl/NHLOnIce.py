@@ -30,7 +30,8 @@ def _secs(t):
     return int(m) * 60 + int(s)
 
 
-def build():
+def build(merge=False):
+    """merge=True: only the shift charts present replace their games in the existing onice.parquet."""
     sys.path.insert(0, os.path.dirname(__file__))
     import NHLxG as X
     games = pd.read_parquet(os.path.join(PARSED, 'games.parquet'), columns=['game_id', 'home_id', 'away_id'])
@@ -98,8 +99,12 @@ def build():
         out.append(agg)
         if n % 1000 == 0:
             print(f'  {n}/{len(files)}', flush=True)
-    o = pd.concat(out, ignore_index=True)
-    o.to_parquet(os.path.join(PARSED, 'onice.parquet'), index=False)
+    o = pd.concat(out, ignore_index=True) if out else pd.DataFrame()
+    path = os.path.join(PARSED, 'onice.parquet')
+    if merge and os.path.exists(path):
+        old = pd.read_parquet(path)
+        o = pd.concat([old[~old['game_id'].isin(o['game_id'])], o], ignore_index=True) if len(o) else old
+    o.to_parquet(path, index=False)
     print(f'onice: {len(o)} rows from {o["game_id"].nunique()} games')
 
 

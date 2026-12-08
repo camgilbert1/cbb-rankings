@@ -13,7 +13,7 @@ Steps:
   1. bring the data up to date (NHLPull download from a few days back + merge, xG for new shots, skater lines)
   2. the day's unplayed games from the NHL schedule
   3. starting goalies from ESPN (Expected / Confirmed) -> each goalie's career rating
-  4. game model V3 (team xG + goals ratings, this-season xG, back-to-backs, league trend, opposing goalie,
+  4. game model V4 (team xG + goals ratings, this-season xG, back-to-backs, league trend, opposing goalie,
      lineup strength vs recent lineups), Poisson regression on all completed games since 2022-23
   5. win probability (independent Poisson, regulation ties 50/50) and over/under probability for ESPN's total line
   6. beta picks: lock at any run once both goalies are confirmed and a market shows 3%+ value (see lock_picks);
@@ -46,9 +46,12 @@ def update_data():
     g = pd.read_parquet(os.path.join(R.ROOT, 'games.parquet'), columns=['game_date'])
     first = (date.fromisoformat(g['game_date'].max()) - timedelta(days=3)).isoformat()
     NP.download(first)
+    NP.download_shifts()            # shift charts for the new games (on-ice ratings)
     NP.parse(merge=True)
     R.update_xg()
     LU.build(merge=True)            # skater lines (needs the new games' xG)
+    import NHLOnIce
+    NHLOnIce.build(merge=True)      # on-ice 5-on-5 xG for / against per skater
 
 
 def upcoming(day):
@@ -81,11 +84,11 @@ def fit_models(d):
     """Game model on all completed games since 2022-23, plus last season's out-of-sample total misses."""
     from sklearn.linear_model import PoissonRegressor
     done = d[d['gf'].notna() & (d['season'] > 20212022)]
-    model = PoissonRegressor(alpha=1e-6, max_iter=2000).fit(done[R.V3], done['gf'])
+    model = PoissonRegressor(alpha=1e-6, max_iter=2000).fit(done[R.V4], done['gf'])
     prev = R.CURRENT - 10001                                    # 20252026
     tr, te = done[done['season'] < prev], done[done['season'] == prev]
-    m2 = PoissonRegressor(alpha=1e-6, max_iter=2000).fit(tr[R.V3], tr['gf'])
-    te = te.assign(lam=m2.predict(te[R.V3]))
+    m2 = PoissonRegressor(alpha=1e-6, max_iter=2000).fit(tr[R.V4], tr['gf'])
+    te = te.assign(lam=m2.predict(te[R.V4]))
     h, a = te[te['home'] == 1].set_index('game_id'), te[te['home'] == 0].set_index('game_id')
     j = h[['lam', 'gf']].join(a[['lam', 'gf']], rsuffix='_a', how='inner')
     _, tie = _probs(j['lam'], j['lam_a'])
@@ -171,7 +174,7 @@ def save_predictions(j, now):
     predictions_log.parquet keeps every run."""
     df = j.reset_index().rename(columns={'lam': 'pred_home', 'lam_a': 'pred_away', 'b2b': 'home_b2b', 'b2b_a': 'away_b2b',
                                          'rel_v_prod': 'home_lineup', 'rel_v_prod_a': 'away_lineup'})
-    df['model'] = 'v3'
+    df['model'] = 'v4'
     df['run_utc'] = now.isoformat(timespec='seconds')
     df = _num(df[KEEP].copy(), ['ml_away', 'ml_home', 'total', 'over_odds', 'under_odds'])
     old = pd.read_parquet(PRED_FILE) if os.path.exists(PRED_FILE) else pd.DataFrame(columns=KEEP)
@@ -299,7 +302,7 @@ def predict(day=None, update=None, save=False):
     rows = LU.attach(rows, lf)
     removed = lf.groupby('team_id')['n_dressed'].first()
     model, resid, so_per_tie = fit_models(d)
-    rows['lam'] = model.predict(rows[R.V3])
+    rows['lam'] = model.predict(rows[R.V4])
     h, a = rows[rows['home'] == 1].set_index('game_id'), rows[rows['home'] == 0].set_index('game_id')
     j = up.set_index('game_id').join(h[['lam', 'b2b']]).join(a[['lam', 'b2b']], rsuffix='_a')
     j = j.join(h[['rel_v_prod']]).join(a[['rel_v_prod']], rsuffix='_a')
