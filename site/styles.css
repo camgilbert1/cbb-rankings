@@ -425,5 +425,5 @@ details[open] > summary .caret { transform: rotate(180deg); }
 .nhl-locked { margin: 0 14px 12px; font-size: 12px; }
 .nhl-record { font-size: 13.5px; margin: -4px 0 8px; }
 .tag.good-til { background: var(--green-bg); color: var(--green); vertical-align: 3px; font-size: 11px; }
-.gc-watch { margin: 0 14px 12px; padding: 7px 10px; border-radius: 8px; border: 1px dashed var(--line-2); font-size: 12.5px; line-height: 1.7; }
-.gc-watch .h { color: var(--muted); font-weight: 700; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+.gc-watch { margin: 0 14px 12px; padding: 10px 12px; border-radius: 8px; border: 1px dashed var(--line-2); font-size: 14px; line-height: 1.75; }
+.gc-watch .h { color: var(--muted); font-weight: 700; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
