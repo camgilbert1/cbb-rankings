@@ -67,6 +67,24 @@ def _record(p):
     return {'all': tally(p), 'ml': tally(p[p['market'] == 'ml']), 'total': tally(p[p['market'] == 'total'])}
 
 
+def _history(picks):
+    """Every beta pick of the current model (newest first) for the Results view, with the final score when known."""
+    p = picks[picks['market'] != 'none'] if len(picks) else picks
+    if not len(p):
+        return []
+    gp = os.path.join(NHLStore.PARSED, 'games.parquet')
+    sc = (pd.read_parquet(gp, columns=['game_id', 'home_score', 'away_score']).set_index('game_id')
+          if os.path.exists(gp) else pd.DataFrame(columns=['home_score', 'away_score']))
+    out = []
+    for _, r in p.sort_values(['game_date', 'start_utc', 'locked_utc'], ascending=False).iterrows():
+        h = {k: _clean(r.get(k)) for k in ('game_id', 'game_date', 'away_abbrev', 'home_abbrev', 'market', 'side', 'label', 'price',
+                                           'line', 'prob', 'ev', 'units', 'result', 'units_won', 'locked_utc', 'good_til')}
+        if r['game_id'] in sc.index and h['result']:
+            h['score'] = f"{int(sc.loc[r['game_id'], 'away_score'])}-{int(sc.loc[r['game_id'], 'home_score'])}"
+        out.append(h)
+    return out
+
+
 def build(out_dir, bust=False):
     pred, picks = _load()
     since = (datetime.now(timezone.utc) - timedelta(days=DAYS + 1)).date().isoformat()
@@ -94,9 +112,11 @@ def build(out_dir, bust=False):
             if not g['picks']:
                 g['no_pick'] = _clean(lk['label'].iloc[0])
         games.append(g)
+    out_hist = _history(picks)
     out = {'updated': datetime.now(timezone.utc).isoformat(timespec='seconds'),
            'last_run': max((g['run_utc'] for g in games if g['run_utc']), default=None), 'games': games,
-           'record': _record(picks) if len(picks) else None, 'model_version': NHLStore.MODEL_VERSION}
+           'record': _record(picks) if len(picks) else None, 'model_version': NHLStore.MODEL_VERSION,
+           'history': out_hist}
     os.makedirs(out_dir, exist_ok=True)
     with open(os.path.join(out_dir, 'nhl.json'), 'w', encoding='utf-8') as fh:
         json.dump(out, fh, ensure_ascii=False, separators=(',', ':'))

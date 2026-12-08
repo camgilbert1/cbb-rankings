@@ -279,7 +279,7 @@ function route() {
     const tab = name === 'team' ? 'ratings' : (name === 'scorecard' || name === 'models') ? 'results' : name;
     document.querySelectorAll('#tabs a').forEach(a => a.classList.toggle('active', a.dataset.route === tab));
     (routes[name] || renderPicks)(arg);
-  } else if (sport === 'nhl') renderNHL();
+  } else if (sport === 'nhl') (parts[1] === 'results' ? renderNHLResults : renderNHL)();
   else if (sport === 'nfl') renderSoon(sport);
   else renderHome();
   window.scrollTo(0, 0);
@@ -437,12 +437,47 @@ function renderNHL() {
   $app.innerHTML = `
     <div class="page-head"><div><h1>🏒 NHL <span class="tag beta">BETA</span></h1>
       <div class="sub">${niceDate(day, { weekday: 'long', month: 'long', day: 'numeric' })} · ${gs.length} games · ${conf} of ${gs.length * 2} goalies confirmed · model run ${run}</div></div></div>
+    ${nhlViews('games')}
     <div class="controls">${dates.slice(0, 3).map(d => `<button class="chip${d === day ? ' on' : ''}" data-day="${d}">${esc(niceDate(d))}</button>`).join('')}</div>
     ${S.nhl.record ? `<div class="nhl-record">Beta picks${S.nhl.model_version ? ` <span class="mut">(model ${esc(S.nhl.model_version)})</span>` : ''}: ${nhlRec(S.nhl.record.all)} <span class="mut">· ML ${nhlRec(S.nhl.record.ml)} · Totals ${nhlRec(S.nhl.record.total)}</span></div>` : ''}
     <div class="nhl-note mut">No official picks yet: beta picks lock once both goalies are confirmed and the model sees 3%+ value, and are tracked to see if they hold up. <b>Model</b> = our fair odds (no sportsbook cut). <b>Value</b> = expected return per 1 unit at the listed price if our odds are right.
       Goalies marked <i>Expected</i> can change; the model is re-run as starters are confirmed.</div>
     <div class="cards">${gs.map(nhlCard).join('')}</div>`;
   $app.querySelectorAll('[data-day]').forEach(b => b.onclick = () => { ui.day = b.dataset.day; renderNHL(); });
+}
+// Games / Results switch at the top of the NHL page
+const nhlViews = v => `<div class="controls nhl-views"><a class="chip${v === 'games' ? ' on' : ''}" href="#/nhl">Games</a><a class="chip${v === 'results' ? ' on' : ''}" href="#/nhl/results">Results</a></div>`;
+// Results: every beta pick from the current model, newest first, with record / units / ROI by market
+function renderNHLResults() {
+  if (!S.nhl) { renderSoon('nhl'); return; }
+  const H = S.nhl.history || [];
+  const tally = ps => { const s = { w: 0, l: 0, p: 0, units: 0, risked: 0, pend: 0 };
+    for (const p of ps) { if (!p.result) { s.pend++; continue; }
+      p.result === 'W' ? s.w++ : p.result === 'L' ? s.l++ : s.p++;
+      s.units += p.units_won || 0; if (p.result !== 'P') s.risked += p.units || 1; }
+    return s; };
+  const tile = (label, ps) => { const s = tally(ps), n = s.w + s.l;
+    return `<div class="stat"><div class="k">${label}</div>
+      <div class="v num">${n + s.p ? `${s.w}-${s.l}${s.p ? '-' + s.p : ''}` : '—'}</div>
+      <div class="d">${n ? `${fmt(s.w / n * 100, 0)}% · <span class="${s.units >= 0 ? 'pos' : 'neg'}">${sgn(s.units, 2)}u</span> · ROI ${sgn(s.units / s.risked * 100, 1)}%` : 'no graded picks yet'}${s.pend ? ` · ${s.pend} pending` : ''}</div></div>`; };
+  const rows = H.map(p => `<tr>
+      <td class="num">${esc(niceDate(p.game_date, { month: 'short', day: 'numeric' }))}</td>
+      <td>${esc(p.away_abbrev)} <span class="mut">@</span> ${esc(p.home_abbrev)}${p.score ? ` <span class="mut num">${esc(p.score)}</span>` : ''}</td>
+      <td>${esc(p.label)}${has(p.good_til) ? ` <span class="tag good-til">Good til ${p.good_til > 0 ? '+' : ''}${p.good_til}</span>` : ''}
+        <div class="mut small">${p.market === 'ml' ? 'Moneyline' : 'Total'} · ${fmt(p.prob * 100, 0)}% to win · locked ${esc(nhlTime(p.locked_utc))}</div></td>
+      <td class="num">${sgn(p.ev * 100, 1)}%</td>
+      <td>${p.result ? `<span class="res ${p.result}">${p.result}</span>` : '<span class="mut">Pending</span>'}</td>
+      <td class="num ${p.result ? (p.units_won >= 0 ? 'pos' : 'neg') : 'mut'}">${p.result ? sgn(p.units_won, 2) + 'u' : '—'}</td></tr>`).join('')
+    || `<tr><td colspan="6" class="mut">No beta picks yet for this model. Picks lock once both goalies are confirmed and the model sees 3%+ value.</td></tr>`;
+  $app.innerHTML = `
+    <div class="page-head"><div><h1>🏒 NHL Results <span class="tag beta">BETA</span></h1>
+      <div class="sub">Beta picks${S.nhl.model_version ? ` from model ${esc(S.nhl.model_version)}` : ''} · 1 unit each · not official picks</div></div></div>
+    ${nhlViews('results')}
+    <div class="strip">${tile('All beta picks', H)}${tile('Moneyline', H.filter(p => p.market === 'ml'))}${tile('Totals', H.filter(p => p.market === 'total'))}</div>
+    <div class="panel"><h2>Pick history <small>newest first</small></h2>
+      <div class="table-wrap"><table><thead><tr><th>Date</th><th>Game</th><th>Pick</th><th>Value</th><th>Result</th><th>Units</th></tr></thead>
+      <tbody>${rows}</tbody></table></div>
+      <div class="body mut small">Value = expected return per 1 unit at the locked price if our odds are right. The record starts over when the model changes, so it only reflects the current model.</div></div>`;
 }
 function nhlHomeCard() {
   const s = SPORTS.nhl, gs = nhlToday();
