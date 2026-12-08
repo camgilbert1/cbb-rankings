@@ -1,21 +1,24 @@
 """
-NHL page data for the website (started Dec 8 2026): Databricks nhl_predictions -> site/data/nhl.json.
+NHL page data for the website (started Dec 8 2026): predictions + beta picks -> site/data/nhl.json.
 
-    python nhl/NHLSite.py [out_dir]       default out_dir: site/data
+    python nhl/NHLSite.py [out_dir] [--bust]     default out_dir: site/data
 
-Shows the last few days of predictions (latest run per game). No official picks yet: value (EV) is display only.
+Reads nhl_parsed/predictions.parquet and picks.parquet (written by NHLPredict.py). If they aren't on this machine
+(the CBB workflows), they're fetched from the Databricks volume with the file API, which doesn't use the SQL warehouse.
+--bust: tag index.html's app.js / css with a fresh version (the NHL workflow deploys without BuildSite.py).
 """
 
 import json
 import os
+import re
 import sys
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 
-from dotenv import load_dotenv
+import pandas as pd
 
-load_dotenv(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), '.env'))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import NHLStore  # noqa: E402
 
-TABLE = 'workspace.default.nhl_predictions'
 DAYS = 3
 NAMES = {'ANA': 'Anaheim Ducks', 'ARI': 'Arizona Coyotes', 'BOS': 'Boston Bruins', 'BUF': 'Buffalo Sabres',
          'CAR': 'Carolina Hurricanes', 'CBJ': 'Columbus Blue Jackets', 'CGY': 'Calgary Flames', 'CHI': 'Chicago Blackhawks',
@@ -33,34 +36,78 @@ def _logo(abbr):
     return f'https://a.espncdn.com/i/teamlogos/nhl/500/{ESPN.get(abbr, abbr.lower())}.png'
 
 
-def build(out_dir):
-    from databricks import sql
-    since = (date.today() - timedelta(days=DAYS)).isoformat()
-    with sql.connect(server_hostname=os.environ['DATABRICKS_HOST'].replace('https://', ''),
-                     http_path=os.environ['DATABRICKS_HTTP_PATH'], access_token=os.environ['DATABRICKS_TOKEN']) as c:
-        with c.cursor() as cur:
-            cur.execute(f"SELECT * FROM {TABLE} WHERE game_date >= '{since}' ORDER BY game_date, start_utc")
-            cols = [d[0] for d in cur.description]
-            rows = [dict(zip(cols, r)) for r in cur.fetchall()]
+def _clean(v):
+    if v is None:
+        return None
+    if isinstance(v, float) and v != v:
+        return None
+    if hasattr(v, 'item'):
+        return v.item()
+    return v
+
+
+def _load():
+    need = [f for f in NHLStore.SITE_FILES if not os.path.exists(os.path.join(NHLStore.PARSED, f))]
+    if need:
+        NHLStore.pull(need)
+    pred = pd.read_parquet(os.path.join(NHLStore.PARSED, 'predictions.parquet'))
+    pp = os.path.join(NHLStore.PARSED, 'picks.parquet')
+    picks = pd.read_parquet(pp) if os.path.exists(pp) else pd.DataFrame(columns=['game_id', 'market'])
+    return pred, picks
+
+
+def _record(p):
+    p = p[(p['market'] != 'none') & p['result'].notna()]
+    def tally(x):
+        w, l, pu = (x['result'] == 'W').sum(), (x['result'] == 'L').sum(), (x['result'] == 'P').sum()
+        return {'w': int(w), 'l': int(l), 'p': int(pu), 'units': round(float(x['units_won'].sum()), 2)}
+    return {'all': tally(p), 'ml': tally(p[p['market'] == 'ml']), 'total': tally(p[p['market'] == 'total'])}
+
+
+def build(out_dir, bust=False):
+    pred, picks = _load()
+    since = (datetime.now(timezone.utc) - timedelta(days=DAYS + 1)).date().isoformat()
+    rows = pred[pred['game_date'] >= since].sort_values(['game_date', 'start_utc'])
+    by_game = {gid: grp for gid, grp in picks.groupby('game_id')} if len(picks) else {}
     games = []
-    for r in rows:
-        side = lambda s: {'abbr': r[f'{s}_abbrev'], 'name': NAMES.get(r[f'{s}_abbrev'], r[f'{s}_abbrev']),  # noqa: E731
-                          'logo': _logo(r[f'{s}_abbrev']), 'pred': r[f'pred_{s}'], 'ml': r[f'ml_{s}'],
-                          'model_ml': r[f'model_ml_{s}'], 'ev': r[f'ev_{s}'], 'b2b': bool(r[f'{s}_b2b']),
-                          'lineup': r[f'{s}_lineup'], 'goalie': {'name': r[f'{s}_goalie'], 'status': r[f'{s}_goalie_status'],
-                                                                 'rating': r[f'{s}_goalie_rating']}}
-        games.append({'id': r['game_id'], 'date': r['game_date'], 'time': r['start_utc'], 'away': side('away'), 'home': side('home'),
-                      'p_home': r['p_home'], 'book': r['book'], 'mkt_home': r['mkt_home'], 'exp_total': r['exp_total'],
-                      'total': r['total'], 'over_odds': r['over_odds'], 'under_odds': r['under_odds'], 'p_over': r['p_over'],
-                      'ev_over': r['ev_over'], 'ev_under': r['ev_under'], 'model': r['model'], 'run_utc': r['run_utc']})
+    for _, r in rows.iterrows():
+        r = {k: _clean(v) for k, v in r.items()}
+
+        def side(s):
+            return {'abbr': r[f'{s}_abbrev'], 'name': NAMES.get(r[f'{s}_abbrev'], r[f'{s}_abbrev']), 'logo': _logo(r[f'{s}_abbrev']),
+                    'pred': r[f'pred_{s}'], 'ml': r[f'ml_{s}'], 'model_ml': r[f'model_ml_{s}'], 'ev': r[f'ev_{s}'],
+                    'b2b': bool(r[f'{s}_b2b']), 'lineup': r[f'{s}_lineup'],
+                    'goalie': {'name': r[f'{s}_goalie'], 'status': r[f'{s}_goalie_status'], 'rating': r[f'{s}_goalie_rating']}}
+        g = {'id': r['game_id'], 'date': r['game_date'], 'time': r['start_utc'], 'away': side('away'), 'home': side('home'),
+             'p_home': r['p_home'], 'book': r['book'], 'mkt_home': r['mkt_home'], 'exp_total': r['exp_total'], 'total': r['total'],
+             'over_odds': r['over_odds'], 'under_odds': r['under_odds'], 'p_over': r['p_over'], 'ev_over': r['ev_over'],
+             'ev_under': r['ev_under'], 'model': r['model'], 'run_utc': r['run_utc']}
+        lk = by_game.get(r['game_id'])
+        if lk is not None:
+            g['locked'] = _clean(lk['locked_utc'].iloc[0])
+            g['picks'] = [{k: _clean(v) for k, v in p.items() if k in ('market', 'side', 'label', 'price', 'prob', 'ev', 'units',
+                                                                         'result', 'units_won', 'locked_utc', 'good_til')}
+                          for _, p in lk[lk['market'] != 'none'].iterrows()]
+            if not g['picks']:
+                g['no_pick'] = _clean(lk['label'].iloc[0])
+        games.append(g)
     out = {'updated': datetime.now(timezone.utc).isoformat(timespec='seconds'),
-           'last_run': max((g['run_utc'] for g in games), default=None), 'games': games}
+           'last_run': max((g['run_utc'] for g in games if g['run_utc']), default=None), 'games': games,
+           'record': _record(picks) if len(picks) else None}
     os.makedirs(out_dir, exist_ok=True)
     with open(os.path.join(out_dir, 'nhl.json'), 'w', encoding='utf-8') as fh:
         json.dump(out, fh, ensure_ascii=False, separators=(',', ':'))
-    print(f'nhl.json: {len(games)} games')
+    print(f'nhl.json: {len(games)} games, {sum(len(g.get("picks", [])) for g in games)} beta picks shown')
+    if bust:
+        version = datetime.now(timezone.utc).strftime('%Y%m%d%H%M%S')
+        path = os.path.join(os.path.dirname(out_dir.rstrip('/\\')), 'index.html')
+        html = open(path, encoding='utf-8').read()
+        html = re.sub(r'(href="(?!https?:)[^"?]+\.css)(\?v=[^"]*)?"', rf'\1?v={version}"', html)
+        html = re.sub(r'(src="app\.js)(\?v=[^"]*)?"', rf'\1?v={version}"', html)
+        open(path, 'w', encoding='utf-8', newline='\n').write(html)
 
 
 if __name__ == '__main__':
     sys.stdout.reconfigure(encoding='utf-8')
-    build(sys.argv[1] if len(sys.argv) > 1 else os.path.join('site', 'data'))
+    args = [a for a in sys.argv[1:] if not a.startswith('--')]
+    build(args[0] if args else os.path.join('site', 'data'), bust='--bust' in sys.argv)

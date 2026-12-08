@@ -1,13 +1,20 @@
 name: NHL Predictions
 
-# Run by hand later in the day (starting goalies are confirmed through the afternoon); safe to run again:
-# each run replaces predictions only for games that haven't started.
-# Data lives in Databricks: processed files in the nhl_data volume (NHLStore.py), predictions in nhl_predictions.
+# Started hourly through the afternoon by a scheduled task on the PC (nhl_hourly.ps1), or by hand. Each run
+# re-predicts games that haven't started (latest goalies, prices, injuries) and locks beta picks at the last run
+# before puck drop. The first run of the day also adds yesterday's games (full update); later runs are light.
+# No SQL warehouse is used: NHL files live in the Databricks volume nhl_data (file API), and the CBB part of the
+# site is copied from the live site instead of being rebuilt.
 on:
   workflow_dispatch:
 
+concurrency:                 # one NHL run at a time; a second trigger waits for the first
+  group: nhl-predictions
+  cancel-in-progress: false
+
 env:
   LOCALAPPDATA: ${{ github.workspace }}/nhl_work      # where the nhl/ scripts keep their files on the runner
+  SITE: https://camgilbert1.github.io/cbb-rankings
 
 jobs:
   predict-and-build:
@@ -15,7 +22,6 @@ jobs:
     timeout-minutes: 45
     env:
       DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
-      DATABRICKS_HTTP_PATH: ${{ secrets.DATABRICKS_HTTP_PATH }}
       DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
     steps:
       - name: Checkout code
@@ -29,28 +35,24 @@ jobs:
       - name: Install dependencies
         run: |
           pip install --upgrade pip
-          pip install kenpompy requests databricks-sql-connector pandas pyarrow python-dotenv pytz beautifulsoup4 cloudscraper xgboost scikit-learn scipy numpy
+          pip install requests pandas pyarrow python-dotenv xgboost scikit-learn scipy numpy databricks-sql-connector
 
-      - name: Get NHL data from Databricks
+      - name: Get NHL data from Databricks (volume files)
         run: python nhl/NHLStore.py pull
 
-      - name: Predict today's games (new games, xG, lineups, ESPN goalies + injuries)
+      - name: Predict today's games and lock beta picks
         run: python nhl/NHLPredict.py --save
 
-      - name: Save updated NHL data to Databricks
+      - name: Save NHL data to Databricks (volume files)
         run: python nhl/NHLStore.py push
 
-      # Same site build as Deploy Site (read-only use of the daily workflow's box-score cache)
-      - name: Restore box-score cache
-        uses: actions/cache/restore@v4
-        with:
-          path: box_cache
-          key: box-cache-${{ github.run_id }}
-          restore-keys: box-cache-
-
-      - name: Build website data
-        timeout-minutes: 15
-        run: python BuildSite.py
+      - name: Build website (CBB data copied from the live site, fresh NHL data)
+        run: |
+          mkdir -p site/data
+          for f in meta teams games box_ratings; do
+            curl -fsS "$SITE/data/$f.json?nhl=${{ github.run_id }}" -o "site/data/$f.json"
+          done
+          python nhl/NHLSite.py site/data --bust
 
       - name: Upload website
         uses: actions/upload-pages-artifact@v3

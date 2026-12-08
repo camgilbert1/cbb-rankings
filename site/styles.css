@@ -420,3 +420,8 @@ details[open] > summary .caret { transform: rotate(180deg); }
 .gc-goalies .h { color: var(--muted); font-weight: 700; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
 .ev-best { font-weight: 800; background: var(--green-bg); border-radius: 5px; padding: 1px 4px; }
 .nhl-note { font-size: 12.5px; margin: -6px 0 14px; line-height: 1.5; }
+.official-banner.beta-pick { background: var(--blue-bg); border-color: rgba(59, 158, 255, .35); }
+.beta-pick .ob-label { color: var(--blue); }
+.nhl-locked { margin: 0 14px 12px; font-size: 12px; }
+.nhl-record { font-size: 13.5px; margin: -4px 0 8px; }
+.tag.good-til { background: var(--green-bg); color: var(--green); vertical-align: 3px; font-size: 11px; }

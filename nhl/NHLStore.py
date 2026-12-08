@@ -18,7 +18,9 @@ load_dotenv()
 PARSED = os.path.join(os.environ.get('LOCALAPPDATA', '.'), 'HoopPenguin', 'nhl_parsed')   # same as the other nhl/ scripts
 VOLUME = '/Volumes/workspace/default/nhl_data'
 FILES = ['games.parquet', 'shots.parquet', 'goalies.parquet', 'shot_xg.parquet', 'skaters.parquet', 'lines.parquet',
-         'goalie_starters_log.parquet', 'onice.parquet', 'xg_model_20262027.json']
+         'goalie_starters_log.parquet', 'onice.parquet', 'xg_model_20262027.json',
+         'predictions.parquet', 'predictions_log.parquet', 'picks.parquet', 'updated.json']
+SITE_FILES = ['predictions.parquet', 'picks.parquet']   # what the website build needs
 
 
 def _host():
@@ -38,8 +40,9 @@ def ensure_volume():
             cur.execute('CREATE VOLUME IF NOT EXISTS workspace.default.nhl_data')
 
 
-def push(names=None):
-    ensure_volume()
+def push(names=None, create=False):
+    if create:          # one-time setup; uses the SQL warehouse, so normal runs skip it
+        ensure_volume()
     for f in names or FILES:
         p = os.path.join(PARSED, f)
         if not os.path.exists(p):

@@ -1,23 +1,30 @@
 """
-NHL predictions for one day's games (started Dec 8 2026). Meant to run later in the day, once starters are confirmed.
+NHL predictions for one day's games (started Dec 8 2026). Run hourly through the afternoon (PC task triggers the
+GitHub workflow); each run re-predicts games that haven't started with the latest goalies, prices and injuries.
 
-    python nhl/NHLPredict.py [YYYY-MM-DD] [--no-update] [--save]   (--save: write to Databricks nhl_predictions)
+    python nhl/NHLPredict.py [YYYY-MM-DD] [--full | --light] [--save]
+
+  --full / --light  force the data update on / off. Default: full update on the first run of the day (new games,
+                    xG, skater lines), light runs after that (goalies, prices, injuries only).
+  --save            write predictions + locked picks to nhl_parsed (NHLStore.py pushes them to the Databricks volume;
+                    no SQL warehouse is used).
 
 Steps:
-  1. bring the data up to date (NHLPull download from a few days back + parse, then xG for new shots)
+  1. bring the data up to date (NHLPull download from a few days back + merge, xG for new shots, skater lines)
   2. the day's unplayed games from the NHL schedule
-  3. starting goalies from ESPN (Expected / Confirmed) -> each goalie's current rating
-  4. game model (NHLRatings V2: team xG + goals ratings, this-season xG, back-to-backs, league trend, opposing goalie),
-     Poisson regression on all completed games since 2022-23
+  3. starting goalies from ESPN (Expected / Confirmed) -> each goalie's career rating
+  4. game model V3 (team xG + goals ratings, this-season xG, back-to-backs, league trend, opposing goalie,
+     lineup strength vs recent lineups), Poisson regression on all completed games since 2022-23
   5. win probability (independent Poisson, regulation ties 50/50) and over/under probability for ESPN's total line
-     (spread of misses taken from last season's out-of-sample predictions)
-Output: printed table + nhl_parsed/predictions/{date}.parquet. Market lines are shown for comparison only;
-they are not model inputs and no picks are made yet.
+  6. beta picks: lock at any run once both goalies are confirmed and a market shows 3%+ value (see lock_picks);
+     graded once the game is final
+Market lines are never model inputs; they're only used to measure value and to grade.
 """
 
 import os
 import sys
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 import numpy as np
 import pandas as pd
@@ -31,6 +38,7 @@ import NHLLineup as LU  # noqa: E402
 import NHLRatings as R  # noqa: E402
 
 OUT = os.path.join(R.ROOT, 'predictions')
+ET = ZoneInfo('America/New_York')
 K = np.arange(16)
 
 
@@ -134,50 +142,143 @@ def _novig(mh, ma):
     return ph / (ph + pa)
 
 
-TABLE = 'workspace.default.nhl_predictions'
-COLS = {  # column -> SQL type
-    'game_date': 'STRING', 'game_id': 'BIGINT', 'start_utc': 'STRING', 'away_abbrev': 'STRING', 'home_abbrev': 'STRING',
-    'pred_away': 'DOUBLE', 'pred_home': 'DOUBLE', 'p_home': 'DOUBLE', 'model_ml_away': 'BIGINT', 'model_ml_home': 'BIGINT',
-    'book': 'STRING', 'ml_away': 'BIGINT', 'ml_home': 'BIGINT', 'mkt_home': 'DOUBLE', 'ev_away': 'DOUBLE', 'ev_home': 'DOUBLE',
-    'exp_total': 'DOUBLE', 'total': 'DOUBLE', 'over_odds': 'BIGINT', 'under_odds': 'BIGINT', 'p_over': 'DOUBLE',
-    'ev_over': 'DOUBLE', 'ev_under': 'DOUBLE', 'away_goalie': 'STRING', 'away_goalie_status': 'STRING',
-    'away_goalie_rating': 'DOUBLE', 'home_goalie': 'STRING', 'home_goalie_status': 'STRING', 'home_goalie_rating': 'DOUBLE',
-    'away_b2b': 'BIGINT', 'home_b2b': 'BIGINT', 'away_lineup': 'DOUBLE', 'home_lineup': 'DOUBLE', 'model': 'STRING',
-    'run_utc': 'STRING'}
+PRED_FILE = os.path.join(R.ROOT, 'predictions.parquet')      # latest prediction per game
+PRED_LOG = os.path.join(R.ROOT, 'predictions_log.parquet')    # every run (line movement, goalie changes)
+PICKS_FILE = os.path.join(R.ROOT, 'picks.parquet')            # beta picks, one row per game and market
+UPDATED = os.path.join(R.ROOT, 'updated.json')                 # ET date of the last full data update
+
+# Beta pick rules (Dec 8 2026). Not official: the backtest still lost 1-3% betting value, so these are tracked to see
+# whether live results hold up. A pick locks at any run once both goalies are confirmed and value is 3%+.
+EV_MIN = 0.03              # value of 3%+ at the price shown when the pick locks
+UNITS = 1.0
+REQUIRE_CONFIRMED = True   # both starting goalies must be Confirmed
+
+KEEP = ['game_date', 'game_id', 'start_utc', 'away_abbrev', 'home_abbrev', 'pred_away', 'pred_home', 'p_home',
+        'model_ml_away', 'model_ml_home', 'book', 'ml_away', 'ml_home', 'mkt_home', 'ev_away', 'ev_home', 'exp_total',
+        'total', 'over_odds', 'under_odds', 'p_over', 'ev_over', 'ev_under', 'away_goalie', 'away_goalie_status',
+        'away_goalie_rating', 'home_goalie', 'home_goalie_status', 'home_goalie_rating', 'away_b2b', 'home_b2b',
+        'away_lineup', 'home_lineup', 'model', 'run_utc']
 
 
-def save_predictions(j):
-    """Upsert into nhl_predictions: rows for these (unstarted) games are replaced; started games are never touched."""
-    from datetime import datetime, timezone
-    from databricks import sql
-    from dotenv import load_dotenv
-    load_dotenv()
+def _num(df, cols):
+    for c in cols:
+        df[c] = pd.to_numeric(df[c], errors='coerce')
+    return df
+
+
+def save_predictions(j, now):
+    """predictions.parquet keeps the latest run per game (games that started keep their last pre-game numbers);
+    predictions_log.parquet keeps every run."""
     df = j.reset_index().rename(columns={'lam': 'pred_home', 'lam_a': 'pred_away', 'b2b': 'home_b2b', 'b2b_a': 'away_b2b',
                                          'rel_v_prod': 'home_lineup', 'rel_v_prod_a': 'away_lineup'})
     df['model'] = 'v3'
-    df['run_utc'] = datetime.now(timezone.utc).isoformat(timespec='seconds')
-    df = df[list(COLS)]
-
-    def val(v, t):
-        if v is None or (isinstance(v, float) and v != v):
-            return None
-        return int(float(v)) if t == 'BIGINT' else float(v) if t == 'DOUBLE' else str(v)
-    rows = [tuple(val(r[c], t) for c, t in COLS.items()) for _, r in df.iterrows()]
-    with sql.connect(server_hostname=os.environ['DATABRICKS_HOST'].replace('https://', ''),
-                     http_path=os.environ['DATABRICKS_HTTP_PATH'], access_token=os.environ['DATABRICKS_TOKEN']) as c:
-        with c.cursor() as cur:
-            cur.execute(f"CREATE TABLE IF NOT EXISTS {TABLE} ({', '.join(f'{k} {t}' for k, t in COLS.items())}) USING DELTA")
-            ids = ', '.join(str(int(g)) for g in df['game_id'])
-            cur.execute(f'DELETE FROM {TABLE} WHERE game_id IN ({ids})')
-            ph = '(' + ', '.join(['?'] * len(COLS)) + ')'
-            cur.executemany(f"INSERT INTO {TABLE} ({', '.join(COLS)}) VALUES {ph}", rows)
-    print(f'Saved {len(rows)} predictions to {TABLE}')
+    df['run_utc'] = now.isoformat(timespec='seconds')
+    df = _num(df[KEEP].copy(), ['ml_away', 'ml_home', 'total', 'over_odds', 'under_odds'])
+    old = pd.read_parquet(PRED_FILE) if os.path.exists(PRED_FILE) else pd.DataFrame(columns=KEEP)
+    pd.concat([old[~old['game_id'].isin(df['game_id'])], df], ignore_index=True).to_parquet(PRED_FILE, index=False)
+    log = pd.read_parquet(PRED_LOG) if os.path.exists(PRED_LOG) else pd.DataFrame(columns=KEEP)
+    pd.concat([log, df], ignore_index=True).to_parquet(PRED_LOG, index=False)
+    print(f'Saved {len(df)} predictions ({PRED_FILE})')
 
 
-def predict(day=None, update=True, save=False):
-    day = day or date.today().isoformat()
+def good_til(prob, ev_min=EV_MIN):
+    """Worst American price that still has ev_min value at our win probability ("good til"). A +130 pick may be
+    good til +124; a -140 pick good til -150. Rounded so the shown price itself still clears the bar."""
+    import math
+    w = (ev_min + 1 - prob) / prob             # profit per unit needed
+    return math.ceil(100 * w) if w >= 1 else -math.floor(100 / w)
+
+
+def lock_picks(j, now):
+    """Beta picks lock at any run once both starting goalies are Confirmed: each market (moneyline, total) locks the
+    first time its best side shows EV_MIN value or more, and never changes after that. Markets without value are
+    checked again on later runs until puck drop (only unstarted games are in j). No pick is a fine outcome."""
+    picks = pd.read_parquet(PICKS_FILE) if os.path.exists(PICKS_FILE) else pd.DataFrame()
+    done = set(zip(picks['game_id'], picks['market'])) if len(picks) else set()
+    new = []
+    for gid, r in j.iterrows():
+        confirmed = r['away_goalie_status'] == 'Confirmed' and r['home_goalie_status'] == 'Confirmed'
+        if REQUIRE_CONFIRMED and not confirmed:
+            continue
+        base = {'game_id': gid, 'game_date': r['game_date'], 'start_utc': r['start_utc'], 'away_abbrev': r['away_abbrev'],
+                'home_abbrev': r['home_abbrev'], 'locked_utc': now.isoformat(timespec='seconds'),
+                'away_goalie': r['away_goalie'], 'home_goalie': r['home_goalie'], 'goalies_confirmed': confirmed,
+                'result': None, 'units_won': None}
+        price = lambda v: v if v is not None and v == v else -110  # noqa: E731  (total prices default to -110)
+        ml = [('away', r['away_abbrev'], r['ml_away'], 1 - r['p_home'], r['ev_away']),
+              ('home', r['home_abbrev'], r['ml_home'], r['p_home'], r['ev_home'])]
+        tot = [('over', f'Over {r["total"]}', price(r['over_odds']), r['p_over'], r['ev_over']),
+               ('under', f'Under {r["total"]}', price(r['under_odds']), r['p_under'], r['ev_under'])]
+        for market, opts in (('ml', ml), ('total', tot)):
+            if (gid, market) in done:
+                continue
+            opts = [o for o in opts if o[4] == o[4] and o[2] is not None and o[2] == o[2]]
+            if not opts:
+                continue
+            side, label, pr, prob, value = max(opts, key=lambda o: o[4])
+            if value >= EV_MIN:
+                new.append({**base, 'market': market, 'side': side,
+                            'label': f'{label} {int(pr):+d}' if market == 'total' else f'{label} ML {int(pr):+d}',
+                            'price': float(pr), 'line': r['total'] if market == 'total' else None,
+                            'prob': float(prob), 'ev': float(value), 'units': UNITS,
+                            'good_til': good_til(float(prob)) if market == 'ml' else None})
+    if new:
+        picks = pd.concat([picks, pd.DataFrame(new)], ignore_index=True)
+        picks.to_parquet(PICKS_FILE, index=False)
+    print(f'Beta picks locked this run: {len(new)}')
+    for x in new:
+        print(f"   {x['away_abbrev']} @ {x['home_abbrev']}: {x['label']} (value {x['ev']:+.1%})")
+
+
+def grade_picks():
+    """Grade locked picks whose games are final in games.parquet (moneyline includes OT / shootout; totals use the
+    final score, as books settle them; a total landing on the line is a push)."""
+    if not os.path.exists(PICKS_FILE):
+        return
+    picks = pd.read_parquet(PICKS_FILE)
+    g = pd.read_parquet(os.path.join(R.ROOT, 'games.parquet'), columns=['game_id', 'home_score', 'away_score']).set_index('game_id')
+    todo = picks['result'].isna() & (picks['market'] != 'none') & picks['game_id'].isin(g.index)
+    if not todo.any():
+        return
+    for i in picks.index[todo]:
+        p = picks.loc[i]
+        hs, as_ = g.loc[p['game_id'], 'home_score'], g.loc[p['game_id'], 'away_score']
+        if p['market'] == 'ml':
+            won = (hs > as_) if p['side'] == 'home' else (as_ > hs)
+            res = 'W' if won else 'L'
+        else:
+            tot = hs + as_
+            res = 'P' if tot == p['line'] else ('W' if (tot > p['line']) == (p['side'] == 'over') else 'L')
+        price = p['price']
+        win = 100 / -price if price < 0 else price / 100
+        picks.loc[i, 'result'] = res
+        picks.loc[i, 'units_won'] = p['units'] * (win if res == 'W' else -1.0 if res == 'L' else 0.0)
+    picks.to_parquet(PICKS_FILE, index=False)
+    print(f'Graded {int(todo.sum())} beta picks')
+
+
+def _full_update_needed(today):
+    import json
+    try:
+        return json.load(open(UPDATED)).get('date') != today
+    except Exception:
+        return True
+
+
+def predict(day=None, update=None, save=False):
+    import json
+    now = datetime.now(timezone.utc)
+    today_et = now.astimezone(ET).date().isoformat()
+    day = day or today_et
+    if update is None:
+        update = _full_update_needed(today_et)
+    print(f'NHL run {now.astimezone(ET):%Y-%m-%d %H:%M} ET: {"full update" if update else "light run (goalies, prices, injuries)"}')
     if update:
         update_data()
+        if save:
+            json.dump({'date': today_et, 'utc': now.isoformat(timespec='seconds')}, open(UPDATED, 'w'))
+    if save:
+        grade_picks()
     up = upcoming(day)
     if up.empty:
         print(f'No unplayed games on {day}')
@@ -240,11 +341,13 @@ def predict(day=None, update=True, save=False):
         print(f'      Goalies {r.away_goalie} [{r.away_goalie_status}, {r.away_goalie_rating:+.3f}] vs '
               f'{r.home_goalie} [{r.home_goalie_status}, {r.home_goalie_rating:+.3f}]')
     if save:
-        save_predictions(j)
+        save_predictions(j, now)
+        lock_picks(j, now)
     return j
 
 
 if __name__ == '__main__':
     sys.stdout.reconfigure(encoding='utf-8')
     args = [a for a in sys.argv[1:] if not a.startswith('--')]
-    predict(args[0] if args else None, update='--no-update' not in sys.argv, save='--save' in sys.argv)
+    upd = True if '--full' in sys.argv else False if ('--light' in sys.argv or '--no-update' in sys.argv) else None
+    predict(args[0] if args else None, update=upd, save='--save' in sys.argv)
