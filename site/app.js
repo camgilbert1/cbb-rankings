@@ -266,13 +266,14 @@ function route() {
   document.querySelectorAll('#sports a').forEach(a => a.classList.toggle('active', a.dataset.sport === sport));
   document.getElementById('tabs').hidden = sport !== 'cbb';
   document.getElementById('footer').hidden = sport !== 'cbb';
-  // NHL page has its own brand: Penguin Analytics with the hockey penguin
-  const nhl = sport === 'nhl', brand = document.querySelector('.brand');
+  // Brand by page: Home = Bet Penguin, CBB = Hoop Penguin, NHL = Puck Penguin (hockey penguin logo)
+  const nhl = sport === 'nhl', home = !['cbb', 'nhl', 'nfl'].includes(sport), brand = document.querySelector('.brand');
+  const name = nhl ? ['Puck', 'Penguin'] : home ? ['Bet', 'Penguin'] : ['Hoop', 'Penguin'];
   if (brand) {
     brand.querySelector('img').src = nhl ? 'nhl-penguin.png' : 'hoop-penguin.png';
-    brand.querySelector('span').innerHTML = nhl ? 'Penguin<b> Analytics</b>' : 'Hoop<b> Penguin</b>';
+    brand.querySelector('span').innerHTML = `${name[0]}<b> ${name[1]}</b>`;
   }
-  document.title = nhl ? 'Penguin Analytics' : 'Hoop Penguin';
+  document.title = name.join(' ');
   if (sport === 'cbb') {
     const name = parts[1] || 'picks', arg = parts[2];
     const tab = name === 'team' ? 'ratings' : (name === 'scorecard' || name === 'models') ? 'results' : name;
@@ -332,7 +333,7 @@ function renderHome() {
       <div class="sc-head"><span class="sc-icon">${s.icon}</span><span class="sc-name">${s.name}</span><span class="sc-status">${s.status}</span></div>
       <div class="sc-note mut">${s.note}</div></a>`; };
   $app.innerHTML = `
-    <div class="page-head"><div><h1>Hoop Penguin</h1>
+    <div class="page-head"><div><h1>Bet Penguin</h1>
       <div class="sub">${niceDate(S.meta.today, { weekday: 'long', month: 'long', day: 'numeric' })} · model predictions by sport</div></div></div>
     <div class="sport-grid">
       <a class="sport-card" href="#/cbb/picks">
