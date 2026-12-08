@@ -374,9 +374,32 @@ function nhlPicks(g) {
   if (g.no_pick) return `<div class="nhl-locked mut">Locked ${esc(nhlTime(g.locked))} · ${esc(g.no_pick)}</div>`;
   return '';
 }
+// Bets on watch: the best side of each market with 3%+ value that hasn't locked as a beta pick yet
+const NHL_EV_MIN = 0.03;
+const goodTil = prob => { const w = (NHL_EV_MIN + 1 - prob) / prob; return w >= 1 ? Math.ceil(100 * w) : -Math.floor(100 / w); };
+function nhlWatch(g) {
+  const locked = new Set((g.picks || []).map(p => p.market)), a = g.away, h = g.home, out = [];
+  const best = opts => opts.filter(o => has(o.ev) && has(o.price)).sort((x, y) => y.ev - x.ev)[0];
+  const ml = best([{ label: `${a.abbr} ML`, price: a.ml, ev: a.ev, prob: 1 - g.p_home }, { label: `${h.abbr} ML`, price: h.ml, ev: h.ev, prob: g.p_home }]);
+  if (!locked.has('ml') && ml && ml.ev >= NHL_EV_MIN) out.push({ ...ml, til: goodTil(ml.prob) });
+  if (has(g.total)) {
+    const tot = best([{ label: `Over ${fmt(g.total)}`, price: g.over_odds ?? -110, ev: g.ev_over }, { label: `Under ${fmt(g.total)}`, price: g.under_odds ?? -110, ev: g.ev_under }]);
+    if (!locked.has('total') && tot && tot.ev >= NHL_EV_MIN) out.push(tot);
+  }
+  return out;
+}
+function nhlWatchBox(g, w) {
+  if (!w.length) return '';
+  const conf = [g.away, g.home].every(s => s.goalie && s.goalie.status === 'Confirmed');
+  const why = conf ? 'locks next run if it holds' : 'waiting on goalies';
+  return `<div class="gc-watch"><div class="h">Watching</div>${w.map(x => `<div><b>${esc(x.label)} ${odds(x.price)}</b>
+    <span class="num pos">${sgn(x.ev * 100, 1)}%</span>${has(x.til) ? ` <span class="mut">· good til ${odds(x.til)}</span>` : ''}
+    <span class="mut">· ${why}</span></div>`).join('')}</div>`;
+}
 function nhlCard(g) {
   const a = g.away, h = g.home;
   const evs = [a.ev, h.ev, g.ev_over, g.ev_under].filter(has), best = Math.max(...evs);
+  const watch = nhlWatch(g);
   const isBest = v => has(v) && v > 0 && v === best;
   const rows = [
     [`${esc(a.abbr)} ML`, odds(a.ml), odds(a.model_ml), evCell(a.ev, isBest(a.ev))],
@@ -391,9 +414,9 @@ function nhlCard(g) {
   const lineup = [a, h].filter(s => has(s.lineup) && Math.abs(s.lineup) >= 0.4)
     .map(s => `<div><b>${esc(s.abbr)}</b> lineup ${s.lineup > 0 ? 'stronger' : 'weaker'} than its recent games <span class="num mut">(${sgn(s.lineup, 2)})</span></div>`).join('');
   const goalies = `<div class="gc-goalies"><div class="h">Starting goalies</div>${goalieLine(a)}${goalieLine(h)}${lineup ? `<div class="h" style="margin-top:6px">Lineup</div>${lineup}` : ''}</div>`;
-  return `<div class="card nhl-card"><div class="card-top"><span>${esc(etTime(g.time))}</span><span class="mut">${!(g.picks && g.picks.length) && has(best) && best > 0 ? 'Watching' : ''}</span></div>
+  return `<div class="card nhl-card"><div class="card-top"><span>${esc(etTime(g.time))}</span><span class="mut">${watch.length ? 'Watching' : ''}</span></div>
     <div class="gc-teams"><div class="gc-head">Projected score</div>${nhlRow(a, g.p_home < 0.5)}${nhlRow(h, g.p_home >= 0.5)}</div>
-    ${gcWin({ away: { short: a.abbr }, home: { short: h.abbr } }, 'Win chance', g.p_home)}${market}${goalies}${nhlPicks(g)}</div>`;
+    ${gcWin({ away: { short: a.abbr }, home: { short: h.abbr } }, 'Win chance', g.p_home)}${market}${goalies}${nhlPicks(g)}${nhlWatchBox(g, watch)}</div>`;
 }
 function renderNHL() {
   const dates = nhlDates();
