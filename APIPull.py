@@ -13,6 +13,7 @@ from kenpompy.summary import get_efficiency
 from databricks import sql
 import os
 import time
+from datetime import datetime
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -410,6 +411,30 @@ def rebuild_gold_table(year=2027):
         print(f"❌ Error rebuilding gold table: {e}")
 
 
+def kenpom_refreshed_today(year=2027):
+    """Last-modified time (Eastern) of the KenPom table if it was rewritten today (Eastern date), else None.
+    Any error (no credentials, warehouse trouble) returns None, so the normal download runs."""
+    try:
+        from zoneinfo import ZoneInfo
+        connection = sql.connect(server_hostname=os.getenv("DATABRICKS_HOST"), http_path=os.getenv("DATABRICKS_HTTP_PATH"),
+                                 access_token=os.getenv("DATABRICKS_TOKEN"))
+        cursor = connection.cursor()
+        cursor.execute(f"DESCRIBE DETAIL workspace.default.kenpom_ratings_{year}")
+        row = cursor.fetchone()
+        modified = row[[d[0] for d in cursor.description].index('lastModified')]
+        cursor.close()
+        connection.close()
+        et = ZoneInfo('America/New_York')
+        if modified.tzinfo is None:
+            modified = modified.replace(tzinfo=ZoneInfo('UTC'))
+        modified = modified.astimezone(et)
+        if modified.date() == datetime.now(et).date():
+            return modified.strftime('%H:%M ET')
+    except Exception as e:
+        print(f"  (couldn't check KenPom table age: {e}; downloading as usual)")
+    return None
+
+
 def main():
     """Main execution function"""
 
@@ -418,6 +443,12 @@ def main():
     # =============================================================================
 
     # 1. KenPom (PRIMARY DATA SOURCE)
+    # Since Dec 8 2026 a scheduled task on the PC (kenpom_daily.ps1, 4:45 AM MT) refreshes KenPom first, because
+    # KenPom's Cloudflare often blocks GitHub's servers. If today's refresh is already in Databricks, don't log in again.
+    done = kenpom_refreshed_today(2027)
+    if done:
+        print(f"KenPom already refreshed today ({done}); not downloading again")
+        return pd.DataFrame()
     try:
         kenpom_data = fetch_kenpom_ratings(year=2027)
     except Exception as e:
