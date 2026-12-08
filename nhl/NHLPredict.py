@@ -213,7 +213,12 @@ def lock_picks(j, now):
     first time its best side shows EV_MIN value or more, and never changes after that. Markets without value are
     checked again on later runs until puck drop (only unstarted games are in j). No pick is a fine outcome."""
     picks = pd.read_parquet(PICKS_FILE) if os.path.exists(PICKS_FILE) else pd.DataFrame()
-    done = set(zip(picks['game_id'], picks['market'])) if len(picks) else set()
+    if len(picks):   # only the current model version's picks block a market (older versions are history)
+        ver = picks['model_version'].fillna('v4.1') if 'model_version' in picks else pd.Series('v4.1', index=picks.index)
+        cur = picks[ver == MODEL_VERSION]
+        done = set(zip(cur['game_id'], cur['market']))
+    else:
+        done = set()
     new = []
     for gid, r in j.iterrows():
         confirmed = r['away_goalie_status'] == 'Confirmed' and r['home_goalie_status'] == 'Confirmed'
