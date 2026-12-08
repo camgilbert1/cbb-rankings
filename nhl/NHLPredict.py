@@ -16,6 +16,7 @@ Steps:
   4. game model V4 (team xG + goals ratings, this-season xG, back-to-backs, league trend, opposing goalie,
      lineup strength vs recent lineups), Poisson regression on all completed games since 2022-23
   5. win probability (independent Poisson, regulation ties 50/50) and over/under probability for ESPN's total line
+     (calibrated on past seasons' gap between our total and the line; see fit_models)
   6. beta picks: lock at any run once both goalies are confirmed and a market shows 3%+ value (see lock_picks);
      graded once the game is final
 Market lines are never model inputs; they're only used to measure value and to grade.
@@ -81,22 +82,36 @@ def NP_pmf(lam):
 
 
 def fit_models(d):
-    """Game model on all completed games since 2022-23, plus last season's out-of-sample total misses."""
-    from sklearn.linear_model import PoissonRegressor
+    """Game model on all completed games since 2022-23, plus the over/under calibration.
+
+    Over/under (Dec 8 2026): P(over) = logistic(a + b x (our total - the line)), learned from out-of-sample
+    predictions (each season predicted by a model trained only on earlier seasons) against ESPN's historical lines.
+    The old way (our total plus last season's misses) was about 2.5-3x too confident: worse than a coin flip on
+    over/under log loss (0.698 vs 0.693). This one scored 0.692 in the honest backtest."""
+    from sklearn.linear_model import LogisticRegression, PoissonRegressor
     done = d[d['gf'].notna() & (d['season'] > 20212022)]
     model = PoissonRegressor(alpha=1e-6, max_iter=2000).fit(done[R.V4], done['gf'])
-    prev = R.CURRENT - 10001                                    # 20252026
-    tr, te = done[done['season'] < prev], done[done['season'] == prev]
-    m2 = PoissonRegressor(alpha=1e-6, max_iter=2000).fit(tr[R.V4], tr['gf'])
-    te = te.assign(lam=m2.predict(te[R.V4]))
-    h, a = te[te['home'] == 1].set_index('game_id'), te[te['home'] == 0].set_index('game_id')
-    j = h[['lam', 'gf']].join(a[['lam', 'gf']], rsuffix='_a', how='inner')
-    _, tie = _probs(j['lam'], j['lam_a'])
     games = pd.read_parquet(os.path.join(R.ROOT, 'games.parquet')).set_index('game_id')
-    so_per_tie = (games['last_period_type'] == 'SO').mean() / tie.mean()
-    settled = games.loc[j.index, 'home_score'] + games.loc[j.index, 'away_score']
-    resid = (settled - (j['lam'] + j['lam_a'] + tie * so_per_tie)).values
-    return model, resid, so_per_tie
+    lines = pd.read_parquet(os.path.join(R.ROOT, 'lines.parquet')).set_index('game_id')[['total']]
+    parts = []
+    for season in sorted(s for s in done['season'].unique() if s >= 20232024):
+        tr, te = done[done['season'] < season], done[done['season'] == season]
+        m = PoissonRegressor(alpha=1e-6, max_iter=2000).fit(tr[R.V4], tr['gf'])
+        te = te.assign(lam=m.predict(te[R.V4]))
+        h, a = te[te['home'] == 1].set_index('game_id'), te[te['home'] == 0].set_index('game_id')
+        j = h[['lam']].join(a[['lam']], rsuffix='_a', how='inner')
+        _, tie = _probs(j['lam'], j['lam_a'])
+        parts.append(j.assign(tie=tie))
+    oos = pd.concat(parts)
+    so_per_tie = (games['last_period_type'] == 'SO').mean() / oos['tie'].mean()
+    oos['model_total'] = oos['lam'] + oos['lam_a'] + oos['tie'] * so_per_tie
+    oos = oos.join(lines, how='inner').join(games[['home_score', 'away_score']], how='inner').dropna(subset=['total'])
+    oos['actual'] = oos['home_score'] + oos['away_score']
+    oos = oos[oos['actual'] != oos['total']]
+    lr = LogisticRegression(C=1e6).fit((oos['model_total'] - oos['total']).values[:, None], (oos['actual'] > oos['total']).astype(int))
+    ou = (float(lr.intercept_[0]), float(lr.coef_[0][0]))
+    print(f'Over/under calibration: {len(oos)} games, P(over) = logistic({ou[0]:+.3f} {ou[1]:+.3f} x (our total - line))')
+    return model, ou, so_per_tie
 
 
 def espn_lines(day):
@@ -301,7 +316,7 @@ def predict(day=None, update=None, save=False):
     lf = LU.upcoming_features(up, out_ids)
     rows = LU.attach(rows, lf)
     removed = lf.groupby('team_id')['n_dressed'].first()
-    model, resid, so_per_tie = fit_models(d)
+    model, ou, so_per_tie = fit_models(d)
     rows['lam'] = model.predict(rows[R.V4])
     h, a = rows[rows['home'] == 1].set_index('game_id'), rows[rows['home'] == 0].set_index('game_id')
     j = up.set_index('game_id').join(h[['lam', 'b2b']]).join(a[['lam', 'b2b']], rsuffix='_a')
@@ -318,10 +333,8 @@ def predict(day=None, update=None, save=False):
     for c in ('ml_home', 'ml_away', 'total', 'over_odds', 'under_odds', 'book'):
         j[c] = [lines.get((hh, aa), {}).get(c) for hh, aa in zip(j['home_abbrev'], j['away_abbrev'])]
     j['mkt_home'] = [_novig(mh, ma) for mh, ma in zip(j['ml_home'], j['ml_away'])]
-    v = j['exp_total'].values[:, None] + resid[None, :]
-    t = pd.to_numeric(j['total'], errors='coerce').values[:, None]
-    over, under = (v > t).mean(1), (v < t).mean(1)
-    j['p_over'] = np.where(np.isnan(t[:, 0]), np.nan, over / np.maximum(over + under, 1e-9))
+    gap = j['exp_total'] - pd.to_numeric(j['total'], errors='coerce')
+    j['p_over'] = 1 / (1 + np.exp(-(ou[0] + ou[1] * gap)))          # NaN when there's no line
     j['p_under'] = 1 - j['p_over']
     j['model_ml_home'] = j['p_home'].map(american)
     j['model_ml_away'] = (1 - j['p_home']).map(american)
