@@ -13,8 +13,8 @@ Steps:
   1. bring the data up to date (NHLPull download from a few days back + merge, xG for new shots, skater lines)
   2. the day's unplayed games from the NHL schedule
   3. starting goalies from ESPN (Expected / Confirmed) -> each goalie's career rating
-  4. game model (NHLRatings.MODEL, v4.2: team xG + goals ratings, this-season xG, back-to-backs, league trend, opposing goalie,
-     lineup strength vs recent lineups), Poisson regression on all completed games since 2022-23
+  4. game model (NHLRatings.MODEL, v4.3: team xG + goals ratings, this-season xG, back-to-backs, opposing goalie,
+     lineup strength incl. power-play / penalty-kill units vs recent lineups), Poisson regression on games since 2022-23
   5. win probability (independent Poisson, regulation ties 50/50) and over/under probability for ESPN's total line
      (calibrated on past seasons' gap between our total and the line; see fit_models)
   6. beta picks: lock at any run once both goalies are confirmed and a market shows 3%+ value (see lock_picks);

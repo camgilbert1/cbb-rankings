@@ -8,6 +8,10 @@ Per skater per game, at 5-on-5 only (both goalies in, five skaters each, so powe
     xgf5   our xG for his team while he was on the ice      xga5   xG against while he was on the ice
     tm_toi5 / tm_xgf5 / tm_xga5   the team's 5-on-5 totals that game (for on-ice vs off-ice comparisons)
 A shot counts for a player if his shift started before the shot and ended at or after it (same period).
+Special teams (added Dec 8 2026, model v4.3): power play = both goalies in and more skaters than the opponent.
+    toi_pp / xgf_pp   his power-play minutes and his team's xG while he was on the ice for them
+    toi_pk / xga_pk   his penalty-kill minutes and the xG against while he was on the ice
+    tm_toi_pp / tm_xgf_pp / tm_toi_pk / tm_xga_pk   the team's totals that game
 Goalies are identified from the box scores and left out.
 """
 
@@ -39,7 +43,9 @@ def build(merge=False):
     sx = pd.read_parquet(os.path.join(PARSED, 'shot_xg.parquet'))
     f = X.features(X.load())[['game_id', 'event_id', 'own_sk', 'opp_sk', 'empty_net', 'period', 'secs']]
     sh = sx.merge(f, on=['game_id', 'event_id', 'empty_net'])
-    sh = sh[(sh['own_sk'] == 5) & (sh['opp_sk'] == 5) & (sh['empty_net'] == 0) & (sh['period_type'] != 'SO')]
+    sh = sh[(sh['empty_net'] == 0) & (sh['period_type'] != 'SO')]
+    st_by_game = dict(tuple(sh.groupby('game_id')))     # all strengths, for power plays (state from the shift charts)
+    sh = sh[(sh['own_sk'] == 5) & (sh['opp_sk'] == 5)]
     sh_by_game = dict(tuple(sh.groupby('game_id')))
     out = []
     files = sorted(glob.glob(os.path.join(RAW, '*_shifts.json.gz')))
@@ -91,11 +97,35 @@ def build(merge=False):
                         if o != team:
                             tm[o][2] += x
         skaters = skaters.assign(xgf5=xgf, xga5=xga)
-        agg = skaters.groupby(['player_id', 'team_id'])[['toi5', 'xgf5', 'xga5']].sum().reset_index()
+        # special teams
+        A, B = teams
+        opp = {A: B, B: A}
+        both = gin[A] & gin[B]
+        pp = {A: both & (cnt[A] > cnt[B]) & (cnt[B] >= 3), B: both & (cnt[B] > cnt[A]) & (cnt[A] >= 3)}
+        cpp = {t: np.concatenate([[0], np.cumsum(pp[t])]) for t in teams}
+        tmv, lov, hiv = skaters['team_id'].values, skaters['lo'].values, skaters['hi'].values
+        toi_pp = np.array([cpp[t][h] - cpp[t][l] for t, l, h in zip(tmv, lov, hiv)]) / 60.0
+        toi_pk = np.array([cpp[opp[t]][h] - cpp[opp[t]][l] for t, l, h in zip(tmv, lov, hiv)]) / 60.0
+        xgf_pp = np.zeros(len(skaters)); xga_pk = np.zeros(len(skaters)); txpp = {A: 0.0, B: 0.0}
+        g_st = st_by_game.get(gid)
+        if g_st is not None:
+            for t_shot, team, x in zip((g_st['period'].values - 1) * 1200 + g_st['secs'].values, g_st['team_id'].values, g_st['xg'].values):
+                if team not in pp or t_shot >= T or not pp[team][t_shot]:
+                    continue
+                on = (lov < t_shot) & (hiv >= t_shot)
+                xgf_pp[on & (tmv == team)] += x
+                xga_pk[on & (tmv != team)] += x
+                txpp[team] += x
+        skaters = skaters.assign(toi_pp=toi_pp, xgf_pp=xgf_pp, toi_pk=toi_pk, xga_pk=xga_pk)
+        agg = skaters.groupby(['player_id', 'team_id'])[['toi5', 'xgf5', 'xga5', 'toi_pp', 'xgf_pp', 'toi_pk', 'xga_pk']].sum().reset_index()
         agg['game_id'] = gid
         agg['tm_toi5'] = agg['team_id'].map(lambda t: tm[t][0])
         agg['tm_xgf5'] = agg['team_id'].map(lambda t: tm[t][1])
         agg['tm_xga5'] = agg['team_id'].map(lambda t: tm[t][2])
+        agg['tm_toi_pp'] = agg['team_id'].map({t: pp[t].sum() / 60.0 for t in teams})
+        agg['tm_xgf_pp'] = agg['team_id'].map(txpp)
+        agg['tm_toi_pk'] = agg['team_id'].map({t: pp[opp[t]].sum() / 60.0 for t in teams})
+        agg['tm_xga_pk'] = agg['team_id'].map({t: txpp[opp[t]] for t in teams})
         out.append(agg)
         if n % 1000 == 0:
             print(f'  {n}/{len(files)}', flush=True)

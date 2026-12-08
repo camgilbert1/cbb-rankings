@@ -69,13 +69,18 @@ H_PLAYER = 40           # player decay, in his games
 K_MIN = 600.0           # shrink rates toward the position average with this many minutes
 H_TEAM = 20             # team lineup average decay (same as the team ratings)
 K_ON = 1200.0          # on-ice ratings: shrink with this many 5-on-5 minutes
-VALUES = ['v_prod', 'v_tg', 'v_on']
-FEATURES = ['rel_v_prod', 'o_rel_v_prod', 'rel_v_tg', 'o_rel_v_tg', 'rel_v_on', 'o_rel_v_on']
+K_ST = 60.0            # special-teams ratings: shrink with this many power-play / penalty-kill minutes
+VALUES = ['v_prod', 'v_tg', 'v_on', 'v_pp', 'v_pk']
+FEATURES = ['rel_v_prod', 'o_rel_v_prod', 'rel_v_tg', 'o_rel_v_tg', 'rel_v_on', 'o_rel_v_on',
+            'rel_v_pp', 'o_rel_v_pp', 'rel_v_pk', 'o_rel_v_pk']
 # Tested Dec 8 2026 (honest, 3 test seasons): own xG + 0.6 x assists ("prod") 0.6696 -> 0.6687 win log loss,
 # + takeaways - giveaways 0.6682. Points-based similar; plus-minus, blocks, hits: nothing.
 # + on-ice (shift charts, NHLOnIce.py): 5-on-5 xG for minus against while he's on the ice, relative to his team with
 #   him off the ice, shrunk (K_ON minutes) x his 5-on-5 minutes per game: 0.6678 -> 0.6669 (better 24-25 and 26-27,
 #   slightly worse 25-26; added Dec 8 2026 as model V4).
+# + special teams (Dec 8 2026, model v4.3): each skater's power-play xG for per PP minute and penalty-kill xG against
+#   per PK minute (shrunk K_ST minutes toward league) x his recent PP / PK minutes per game; model uses own PP lineup
+#   and the opponent's PK lineup vs their recent average: 0.6638 -> 0.6631 win log loss, O/U log loss better all 3 seasons.
 
 
 def _load():
@@ -132,15 +137,25 @@ def _onice(include_current=False):
     d = _decayed(o, ['one', 'toi5', 'rf', 'ra'], include_current)
     toi_pg = np.where(d['one'] > 0, d['toi5'] / np.maximum(d['one'], 1e-9), 12.0)
     o['v_on'] = (d['rf'] - d['ra']) / (d['toi5'] + K_ON) * toi_pg
-    return o[['game_id', 'player_id', 'team_id', 'game_date', 'v_on']]
+    if 'toi_pp' in o:
+        o[['toi_pp', 'xgf_pp', 'toi_pk', 'xga_pk']] = o[['toi_pp', 'xgf_pp', 'toi_pk', 'xga_pk']].fillna(0.0)
+        r_pp = o['xgf_pp'].sum() / max(o['toi_pp'].sum(), 1e-9)
+        r_pk = o['xga_pk'].sum() / max(o['toi_pk'].sum(), 1e-9)
+        e = _decayed(o, ['toi_pp', 'xgf_pp', 'toi_pk', 'xga_pk'], include_current)
+        n = np.maximum(d['one'], 1e-9)
+        o['v_pp'] = (e['xgf_pp'] + r_pp * K_ST) / (e['toi_pp'] + K_ST) * (e['toi_pp'] / n)
+        o['v_pk'] = (e['xga_pk'] + r_pk * K_ST) / (e['toi_pk'] + K_ST) * (e['toi_pk'] / n)
+    else:
+        o['v_pp'] = o['v_pk'] = np.nan
+    return o[['game_id', 'player_id', 'team_id', 'game_date', 'v_on', 'v_pp', 'v_pk']]
 
 
 def _with_onice(L, include_current=False):
     o = _onice(include_current)
     if o is None:
-        L['v_on'] = np.nan
+        L['v_on'] = L['v_pp'] = L['v_pk'] = np.nan
         return L
-    lo = o.groupby(['game_id', 'team_id'])['v_on'].sum().reset_index()
+    lo = o.groupby(['game_id', 'team_id'])[['v_on', 'v_pp', 'v_pk']].sum().reset_index()
     return L.merge(lo, on=['game_id', 'team_id'], how='left')
 
 
@@ -173,7 +188,8 @@ def upcoming_features(up, out_players=()):
     s['v_prod'], s['v_tg'] = _value(s, pre)
     L = _with_onice(s.groupby(['game_id', 'team_id', 'game_date'])[['v_prod', 'v_tg']].sum().reset_index())
     on_now = _onice(include_current=True)
-    cur_on = on_now.groupby('player_id')['v_on'].last() if on_now is not None else pd.Series(dtype=float)
+    cur_on = (on_now.groupby('player_id')[['v_on', 'v_pp', 'v_pk']].last() if on_now is not None
+              else pd.DataFrame(columns=['v_on', 'v_pp', 'v_pk'], dtype=float))
     out_players = set(out_players)
     rows = []
     for _, g in up.iterrows():
@@ -183,11 +199,12 @@ def upcoming_features(up, out_players=()):
             lineup = [p for p in lineup if p not in out_players]
             v = cur.reindex(lineup).fillna(0).sum()
             rows.append({'game_id': g['game_id'], 'team_id': team, 'game_date': g['game_date'],
-                         'v_prod': v['v_prod'], 'v_tg': v['v_tg'], 'v_on': cur_on.reindex(lineup).fillna(0).sum(),
+                         'v_prod': v['v_prod'], 'v_tg': v['v_tg'],
+                         **cur_on.reindex(lineup).fillna(0).sum().to_dict(),
                          'n_dressed': len(lineup)})
     tonight = pd.DataFrame(rows)
     both = _relative(pd.concat([L, tonight.drop(columns='n_dressed')], ignore_index=True))
-    res = both[both['game_id'].isin(up['game_id'])][['game_id', 'team_id', 'rel_v_prod', 'rel_v_tg', 'rel_v_on']]
+    res = both[both['game_id'].isin(up['game_id'])][['game_id', 'team_id'] + ['rel_' + v for v in VALUES]]
     return res.merge(tonight[['game_id', 'team_id', 'n_dressed']], on=['game_id', 'team_id'])
 
 

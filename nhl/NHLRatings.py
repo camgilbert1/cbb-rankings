@@ -181,7 +181,9 @@ V3 = V2 + ['rel_v_prod', 'o_rel_v_prod', 'rel_v_tg', 'o_rel_v_tg']
 V4 = V3 + ['rel_v_on', 'o_rel_v_on']
 # v4.2 (Dec 8 2026): no league-trend input. Its coefficient was about -1 (it bet against recent league scoring), which
 # made totals run low this season; without it over/under log loss improved in all 3 test seasons and the bias vanished.
-MODEL = [c for c in V4 if c != 'lg_trend']
+V5 = V4 + ['rel_v_pp', 'o_rel_v_pk']
+# v4.3 (Dec 8 2026): + special-teams lineup (own power-play units, opponent's penalty-kill units; NHLLineup / NHLOnIce).
+MODEL = [c for c in V5 if c != 'lg_trend']
 
 
 def _metrics(name, d, lam):
