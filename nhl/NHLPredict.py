@@ -37,6 +37,7 @@ import NHLLines as NL  # noqa: E402
 import NHLPull as NP  # noqa: E402
 import NHLLineup as LU  # noqa: E402
 import NHLRatings as R  # noqa: E402
+from NHLStore import MODEL_VERSION  # noqa: E402
 
 OUT = os.path.join(R.ROOT, 'predictions')
 ET = ZoneInfo('America/New_York')
@@ -189,7 +190,7 @@ def save_predictions(j, now):
     predictions_log.parquet keeps every run."""
     df = j.reset_index().rename(columns={'lam': 'pred_home', 'lam_a': 'pred_away', 'b2b': 'home_b2b', 'b2b_a': 'away_b2b',
                                          'rel_v_prod': 'home_lineup', 'rel_v_prod_a': 'away_lineup'})
-    df['model'] = 'v4'
+    df['model'] = MODEL_VERSION
     df['run_utc'] = now.isoformat(timespec='seconds')
     df = _num(df[KEEP].copy(), ['ml_away', 'ml_home', 'total', 'over_odds', 'under_odds'])
     old = pd.read_parquet(PRED_FILE) if os.path.exists(PRED_FILE) else pd.DataFrame(columns=KEEP)
@@ -221,7 +222,7 @@ def lock_picks(j, now):
         base = {'game_id': gid, 'game_date': r['game_date'], 'start_utc': r['start_utc'], 'away_abbrev': r['away_abbrev'],
                 'home_abbrev': r['home_abbrev'], 'locked_utc': now.isoformat(timespec='seconds'),
                 'away_goalie': r['away_goalie'], 'home_goalie': r['home_goalie'], 'goalies_confirmed': confirmed,
-                'result': None, 'units_won': None}
+                'result': None, 'units_won': None, 'model_version': MODEL_VERSION}
         price = lambda v: v if v is not None and v == v else -110  # noqa: E731  (total prices default to -110)
         ml = [('away', r['away_abbrev'], r['ml_away'], 1 - r['p_home'], r['ev_away']),
               ('home', r['home_abbrev'], r['ml_home'], r['p_home'], r['ev_home'])]

@@ -53,6 +53,9 @@ def _load():
     pred = pd.read_parquet(os.path.join(NHLStore.PARSED, 'predictions.parquet'))
     pp = os.path.join(NHLStore.PARSED, 'picks.parquet')
     picks = pd.read_parquet(pp) if os.path.exists(pp) else pd.DataFrame(columns=['game_id', 'market'])
+    if len(picks):   # only the current model's picks (picks made before versioning were v4.1)
+        ver = picks['model_version'] if 'model_version' in picks else pd.Series('v4.1', index=picks.index)
+        picks = picks[ver.fillna('v4.1') == NHLStore.MODEL_VERSION]
     return pred, picks
 
 
@@ -93,7 +96,7 @@ def build(out_dir, bust=False):
         games.append(g)
     out = {'updated': datetime.now(timezone.utc).isoformat(timespec='seconds'),
            'last_run': max((g['run_utc'] for g in games if g['run_utc']), default=None), 'games': games,
-           'record': _record(picks) if len(picks) else None}
+           'record': _record(picks) if len(picks) else None, 'model_version': NHLStore.MODEL_VERSION}
     os.makedirs(out_dir, exist_ok=True)
     with open(os.path.join(out_dir, 'nhl.json'), 'w', encoding='utf-8') as fh:
         json.dump(out, fh, ensure_ascii=False, separators=(',', ':'))

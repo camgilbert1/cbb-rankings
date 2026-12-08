@@ -430,7 +430,7 @@ function renderNHL() {
     <div class="page-head"><div><h1>🏒 NHL <span class="tag beta">BETA</span></h1>
       <div class="sub">${niceDate(day, { weekday: 'long', month: 'long', day: 'numeric' })} · ${gs.length} games · ${conf} of ${gs.length * 2} goalies confirmed · model run ${run}</div></div></div>
     <div class="controls">${dates.slice(0, 3).map(d => `<button class="chip${d === day ? ' on' : ''}" data-day="${d}">${esc(niceDate(d))}</button>`).join('')}</div>
-    ${S.nhl.record ? `<div class="nhl-record">Beta picks: ${nhlRec(S.nhl.record.all)} <span class="mut">· ML ${nhlRec(S.nhl.record.ml)} · Totals ${nhlRec(S.nhl.record.total)}</span></div>` : ''}
+    ${S.nhl.record ? `<div class="nhl-record">Beta picks${S.nhl.model_version ? ` <span class="mut">(model ${esc(S.nhl.model_version)})</span>` : ''}: ${nhlRec(S.nhl.record.all)} <span class="mut">· ML ${nhlRec(S.nhl.record.ml)} · Totals ${nhlRec(S.nhl.record.total)}</span></div>` : ''}
     <div class="nhl-note mut">No official picks yet: beta picks lock once both goalies are confirmed and the model sees 3%+ value, and are tracked to see if they hold up. <b>Model</b> = our fair odds (no sportsbook cut). <b>Value</b> = expected return per 1 unit at the listed price if our odds are right.
       Goalies marked <i>Expected</i> can change; the model is re-run as starters are confirmed.</div>
     <div class="cards">${gs.map(nhlCard).join('')}</div>`;
