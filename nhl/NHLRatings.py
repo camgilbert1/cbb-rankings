@@ -179,6 +179,9 @@ V2 = V1 + ['b2b', 'o_b2b', 'l_s_xgf', 'l_os_xga', 'w_s_xgf', 'w_os_xga', 'lg_tre
 V3 = V2 + ['rel_v_prod', 'o_rel_v_prod', 'rel_v_tg', 'o_rel_v_tg']
 # v4 (Dec 8 2026): + on-ice lineup strength from shift charts (NHLOnIce / NHLLineup v_on)
 V4 = V3 + ['rel_v_on', 'o_rel_v_on']
+# v4.2 (Dec 8 2026): no league-trend input. Its coefficient was about -1 (it bet against recent league scoring), which
+# made totals run low this season; without it over/under log loss improved in all 3 test seasons and the bias vanished.
+MODEL = [c for c in V4 if c != 'lg_trend']
 
 
 def _metrics(name, d, lam):
@@ -206,7 +209,7 @@ def backtest():
     from sklearn.linear_model import PoissonRegressor
     d = frame(20)
     sets = {'goals only': ['home', 'l_r_gf', 'l_o_ga'], 'v1: xG + goals + goalie': V1,
-            'v2: + b2b, season xG, trend': V2, 'v3: + lineup strength': V3, 'v4: + on-ice lineup': V4}
+            'v2: + b2b, season xG, trend': V2, 'v3: + lineup strength': V3, 'v4: + on-ice lineup': V4, 'v4.2: no league trend (live)': MODEL}
     for season in (20242025, 20252026, 20262027):
         tr, te = d[(d['season'] < season) & (d['season'] > 20212022)], d[d['season'] == season]
         print(f' test {season}')
@@ -215,10 +218,10 @@ def backtest():
         for name, cols in sets.items():
             m = PoissonRegressor(alpha=1e-6, max_iter=2000).fit(tr[cols], tr['gf'])
             _metrics(name, te, m.predict(te[cols]))
-    m = PoissonRegressor(alpha=1e-6, max_iter=2000).fit(d[d['season'] > 20212022][V4], d[d['season'] > 20212022]['gf'])
+    m = PoissonRegressor(alpha=1e-6, max_iter=2000).fit(d[d['season'] > 20212022][MODEL], d[d['season'] > 20212022]['gf'])
     base = d['gf'].mean()
     for c in ('b2b', 'o_b2b', 'home', 'rel_v_prod', 'o_rel_v_prod', 'rel_v_on', 'o_rel_v_on'):
-        print(f'  effect of {c}: {base * (np.exp(m.coef_[V4.index(c)]) - 1):+.3f} goals for the team')
+        print(f'  effect of {c}: {base * (np.exp(m.coef_[MODEL.index(c)]) - 1):+.3f} goals for the team')
 
 
 if __name__ == '__main__':

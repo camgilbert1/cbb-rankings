@@ -20,7 +20,8 @@ VOLUME = '/Volumes/workspace/default/nhl_data'
 # Model version stamped on every beta pick. The site shows picks and the record for this version only (older picks
 # stay in picks.parquet as history). Bump it whenever the model or the pick logic changes.
 # v4.1 (Dec 8 2026): model v4 (on-ice lineups) + over/under calibrated on the gap to the line.
-MODEL_VERSION = 'v4.1'
+# v4.2 (Dec 8 2026): league-trend input removed (it made totals run low).
+MODEL_VERSION = 'v4.2'
 FILES = ['games.parquet', 'shots.parquet', 'goalies.parquet', 'shot_xg.parquet', 'skaters.parquet', 'lines.parquet',
          'goalie_starters_log.parquet', 'onice.parquet', 'xg_model_20262027.json',
          'predictions.parquet', 'predictions_log.parquet', 'picks.parquet', 'updated.json']

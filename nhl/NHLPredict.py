@@ -13,7 +13,7 @@ Steps:
   1. bring the data up to date (NHLPull download from a few days back + merge, xG for new shots, skater lines)
   2. the day's unplayed games from the NHL schedule
   3. starting goalies from ESPN (Expected / Confirmed) -> each goalie's career rating
-  4. game model V4 (team xG + goals ratings, this-season xG, back-to-backs, league trend, opposing goalie,
+  4. game model (NHLRatings.MODEL, v4.2: team xG + goals ratings, this-season xG, back-to-backs, league trend, opposing goalie,
      lineup strength vs recent lineups), Poisson regression on all completed games since 2022-23
   5. win probability (independent Poisson, regulation ties 50/50) and over/under probability for ESPN's total line
      (calibrated on past seasons' gap between our total and the line; see fit_models)
@@ -91,14 +91,14 @@ def fit_models(d):
     over/under log loss (0.698 vs 0.693). This one scored 0.692 in the honest backtest."""
     from sklearn.linear_model import LogisticRegression, PoissonRegressor
     done = d[d['gf'].notna() & (d['season'] > 20212022)]
-    model = PoissonRegressor(alpha=1e-6, max_iter=2000).fit(done[R.V4], done['gf'])
+    model = PoissonRegressor(alpha=1e-6, max_iter=2000).fit(done[R.MODEL], done['gf'])
     games = pd.read_parquet(os.path.join(R.ROOT, 'games.parquet')).set_index('game_id')
     lines = pd.read_parquet(os.path.join(R.ROOT, 'lines.parquet')).set_index('game_id')[['total']]
     parts = []
     for season in sorted(s for s in done['season'].unique() if s >= 20232024):
         tr, te = done[done['season'] < season], done[done['season'] == season]
-        m = PoissonRegressor(alpha=1e-6, max_iter=2000).fit(tr[R.V4], tr['gf'])
-        te = te.assign(lam=m.predict(te[R.V4]))
+        m = PoissonRegressor(alpha=1e-6, max_iter=2000).fit(tr[R.MODEL], tr['gf'])
+        te = te.assign(lam=m.predict(te[R.MODEL]))
         h, a = te[te['home'] == 1].set_index('game_id'), te[te['home'] == 0].set_index('game_id')
         j = h[['lam']].join(a[['lam']], rsuffix='_a', how='inner')
         _, tie = _probs(j['lam'], j['lam_a'])
@@ -318,7 +318,7 @@ def predict(day=None, update=None, save=False):
     rows = LU.attach(rows, lf)
     removed = lf.groupby('team_id')['n_dressed'].first()
     model, ou, so_per_tie = fit_models(d)
-    rows['lam'] = model.predict(rows[R.V4])
+    rows['lam'] = model.predict(rows[R.MODEL])
     h, a = rows[rows['home'] == 1].set_index('game_id'), rows[rows['home'] == 0].set_index('game_id')
     j = up.set_index('game_id').join(h[['lam', 'b2b']]).join(a[['lam', 'b2b']], rsuffix='_a')
     j = j.join(h[['rel_v_prod']]).join(a[['rel_v_prod']], rsuffix='_a')
