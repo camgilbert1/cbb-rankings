@@ -49,7 +49,7 @@ jobs:
       - name: Build website (CBB data copied from the live site, fresh NHL data)
         run: |
           mkdir -p site/data
-          for f in meta teams games box_ratings; do
+          for f in meta teams games; do
             curl -fsS "$SITE/data/$f.json?nhl=${{ github.run_id }}" -o "site/data/$f.json"
           done
           python nhl/NHLSite.py site/data --bust
