@@ -168,9 +168,23 @@ UPDATED = os.path.join(R.ROOT, 'updated.json')                 # ET date of the 
 
 # Beta pick rules (Dec 8 2026). Not official: the backtest still lost 1-3% betting value, so these are tracked to see
 # whether live results hold up. A pick locks at any run once both goalies are confirmed and value is 3%+.
+# Dec 9 2026: at a game's LAST run before puck drop, ESPN's "Expected" goalie counts too (ESPN sometimes never
+# confirms: Kraken's Kokko stayed "Expected" all day Dec 8 and started). Morning "Expected" can be wrong (3 of 20 on
+# Dec 8), so earlier runs still wait for Confirmed.
 EV_MIN = 0.03              # value of 3%+ at the price shown when the pick locks
 UNITS = 1.0
-REQUIRE_CONFIRMED = True   # both starting goalies must be Confirmed
+REQUIRE_CONFIRMED = True   # both starting goalies must be Confirmed (except at the game's last run, see final_run)
+RUN_EVERY_MIN = 60         # runs come hourly (PC task, 9:05 AM - 7:05 PM MT)
+LAST_RUN_HOUR_MT = 19      # the 7:05 PM MT run is the day's last
+MT = ZoneInfo('America/Denver')
+
+
+def final_run(start_utc, now):
+    """True when no later run will come before puck drop: the game starts within RUN_EVERY_MIN minutes, or this is
+    the day's last run."""
+    start = pd.Timestamp(start_utc)
+    start = start.tz_localize('UTC') if start.tzinfo is None else start.tz_convert('UTC')
+    return (start - pd.Timestamp(now)).total_seconds() <= RUN_EVERY_MIN * 60 or now.astimezone(MT).hour >= LAST_RUN_HOUR_MT
 
 KEEP = ['game_date', 'game_id', 'start_utc', 'away_abbrev', 'home_abbrev', 'pred_away', 'pred_home', 'p_home',
         'model_ml_away', 'model_ml_home', 'book', 'ml_away', 'ml_home', 'mkt_home', 'ev_away', 'ev_home', 'exp_total',
@@ -209,7 +223,8 @@ def good_til(prob, ev_min=EV_MIN):
 
 
 def lock_picks(j, now):
-    """Beta picks lock at any run once both starting goalies are Confirmed: each market (moneyline, total) locks the
+    """Beta picks lock at any run once both starting goalies are Confirmed (or, at the game's last run before puck
+    drop, with ESPN's Expected goalies; goalies_confirmed records which): each market (moneyline, total) locks the
     first time its best side shows EV_MIN value or more, and never changes after that. Markets without value are
     checked again on later runs until puck drop (only unstarted games are in j). No pick is a fine outcome."""
     picks = pd.read_parquet(PICKS_FILE) if os.path.exists(PICKS_FILE) else pd.DataFrame()
@@ -222,7 +237,7 @@ def lock_picks(j, now):
     new = []
     for gid, r in j.iterrows():
         confirmed = r['away_goalie_status'] == 'Confirmed' and r['home_goalie_status'] == 'Confirmed'
-        if REQUIRE_CONFIRMED and not confirmed:
+        if REQUIRE_CONFIRMED and not confirmed and not final_run(r['start_utc'], now):
             continue
         base = {'game_id': gid, 'game_date': r['game_date'], 'start_utc': r['start_utc'], 'away_abbrev': r['away_abbrev'],
                 'home_abbrev': r['home_abbrev'], 'locked_utc': now.isoformat(timespec='seconds'),
