@@ -177,7 +177,6 @@ UPDATED = os.path.join(R.ROOT, 'updated.json')                 # ET date of the 
 EV_MIN = 0.03              # value of 3%+ at the price shown when the pick locks
 EV_MIN_PL = 0.06           # puck line needs 6%+ (Dec 9 2026: backtest +1.2% ROI at 6%, -2.8% at 3%; user chose 6%)
 ML_MAX_FAV = -140          # no moneyline pick on a favorite priced worse than -140 (user's limit, Dec 9 2026)
-REG_HOLD = 1.0             # cut added to the estimated regulation price ("Watching" only; the real price decides picks)
 UNITS = 1.0
 REQUIRE_CONFIRMED = True   # both starting goalies must be Confirmed (except at the game's last run, see final_run)
 RUN_EVERY_MIN = 60         # runs come hourly (PC task, 9:05 AM - 7:05 PM MT)
@@ -199,7 +198,7 @@ KEEP = ['game_date', 'game_id', 'start_utc', 'away_abbrev', 'home_abbrev', 'pred
         'away_lineup', 'home_lineup', 'model', 'run_utc',
         'pl_home', 'pl_odds_home', 'pl_odds_away', 'p_pl_home', 'ev_pl_home', 'ev_pl_away',
         'p_reg_home', 'p_reg_draw', 'p_reg_away', 'reg_book', 'reg_home', 'reg_draw', 'reg_away', 'ev_reg_home', 'ev_reg_away',
-        'est_ev_reg_home', 'est_ev_reg_away']
+        'reg_watch']
 
 
 def _num(df, cols):
@@ -232,6 +231,14 @@ def good_til(prob, ev_min=EV_MIN):
     return math.ceil(100 * w) if w >= 1 else -math.floor(100 / w)
 
 
+def _favorite(r):
+    """'home' / 'away' = the moneyline favorite (lower price), None without both moneylines or on a pick'em."""
+    mh, ma = r.get('ml_home'), r.get('ml_away')
+    if mh is None or ma is None or mh != mh or ma != ma or float(mh) == float(ma):
+        return None
+    return 'home' if float(mh) < float(ma) else 'away'
+
+
 def lock_picks(j, now):
     """Beta picks lock at any run once both starting goalies are Confirmed (or, at the game's last run before puck
     drop, with ESPN's Expected goalies; goalies_confirmed records which): each market (moneyline, total) locks the
@@ -261,9 +268,11 @@ def lock_picks(j, now):
         if r.get('pl_home') == r.get('pl_home') and r.get('pl_home') is not None:
             pl = [('home', f"{r['home_abbrev']} {float(r['pl_home']):+.1f}", r['pl_odds_home'], r['p_pl_home'], r['ev_pl_home']),
                   ('away', f"{r['away_abbrev']} {-float(r['pl_home']):+.1f}", r['pl_odds_away'], 1 - r['p_pl_home'], r['ev_pl_away'])]
-        if r.get('reg_home') == r.get('reg_home') and r.get('reg_home') is not None:
-            reg = [('home', f"{r['home_abbrev']} Reg ML", r['reg_home'], r['p_reg_home'], r['ev_reg_home']),
-                   ('away', f"{r['away_abbrev']} Reg ML", r['reg_away'], r['p_reg_away'], r['ev_reg_away'])]
+        fav = _favorite(r)
+        if fav and r.get('reg_home') == r.get('reg_home') and r.get('reg_home') is not None:
+            # regulation picks only on the moneyline favorite (a better price than laying a big moneyline)
+            reg = [o for o in (('home', f"{r['home_abbrev']} Reg ML", r['reg_home'], r['p_reg_home'], r['ev_reg_home']),
+                               ('away', f"{r['away_abbrev']} Reg ML", r['reg_away'], r['p_reg_away'], r['ev_reg_away'])) if o[0] == fav]
         tot = [('over', f'Over {r["total"]}', price(r['over_odds']), r['p_over'], r['ev_over']),
                ('under', f'Under {r["total"]}', price(r['under_odds']), r['p_under'], r['ev_under'])]
         for market, opts in (('ml', ml), ('total', tot), ('pl', pl), ('reg', reg)):
@@ -410,16 +419,18 @@ def predict(day=None, update=None, save=False):
         j[c] = pd.to_numeric(j[c], errors='coerce')
     j['ev_reg_home'] = [ev(p, m) for p, m in zip(j['p_reg_home'], j['reg_home'])]
     j['ev_reg_away'] = [ev(p, m) for p, m in zip(j['p_reg_away'], j['reg_away'])]
-    # before the real regulation price: estimate it from the moneyline (market win chance minus about half the tie
-    # chance, plus a typical 3-way cut), only to flag "Watching"
-    est_h = (j['mkt_home'] - 0.5 * j['p_reg_draw']) * REG_HOLD
-    est_a = ((1 - j['mkt_home']) - 0.5 * j['p_reg_draw']) * REG_HOLD
-    j['est_ev_reg_home'] = j['p_reg_home'] / est_h - 1
-    j['est_ev_reg_away'] = j['p_reg_away'] / est_a - 1
     j['model_ml_home'] = j['p_home'].map(american)
     j['model_ml_away'] = (1 - j['p_home']).map(american)
     j['ev_home'] = [ev(p, m) for p, m in zip(j['p_home'], j['ml_home'])]
     j['ev_away'] = [ev(1 - p, m) for p, m in zip(j['p_home'], j['ml_away'])]
+    # before the real regulation price: "Watching" the favorite's regulation line when the model already likes that
+    # favorite on the moneyline (any price; the -140 cap doesn't apply here). No estimated value is shown.
+    def _watch(r):
+        fav = _favorite(r)
+        if not fav or r['reg_home'] == r['reg_home']:
+            return None
+        return fav if (r['ev_home'] if fav == 'home' else r['ev_away']) > 0 else None
+    j['reg_watch'] = [_watch(r) for _, r in j.iterrows()]
     j['ev_over'] = [ev(p, m if m is not None else -110) for p, m in zip(j['p_over'], j['over_odds'])]
     j['ev_under'] = [ev(p, m if m is not None else -110) for p, m in zip(j['p_under'], j['under_odds'])]
     os.makedirs(OUT, exist_ok=True)

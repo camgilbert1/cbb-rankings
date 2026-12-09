@@ -405,14 +405,12 @@ function nhlWatch(g) {
                     { label: `${h.abbr} ${sgn(pl.pl_home, 1)}`, price: pl.pl_odds_home, ev: pl.ev_pl_home }]);
     if (!locked.has('pl') && b && b.ev >= NHL_EV_MIN_PL) out.push(b);
   }
-  if (!locked.has('reg')) {
-    if (has(rg.reg_home)) {
-      const b = best([{ label: `${a.abbr} Reg ML`, price: rg.reg_away, ev: rg.ev_reg_away }, { label: `${h.abbr} Reg ML`, price: rg.reg_home, ev: rg.ev_reg_home }]);
-      if (b && b.ev >= NHL_EV_MIN) out.push(b);
-    } else {
-      const e = [[a.abbr, rg.est_ev_reg_away], [h.abbr, rg.est_ev_reg_home]].filter(x => has(x[1])).sort((x, y) => y[1] - x[1])[0];
-      if (e && e[1] >= NHL_EV_MIN) out.push({ label: `${e[0]} Reg ML`, price: null, ev: e[1], est: true, note: `regulation line at ${nhlTime(regPullTime(g.time))}` });
-    }
+  // regulation: favorite only (the moneyline favorite = lower price)
+  const fav = has(a.ml) && has(h.ml) && a.ml !== h.ml ? (h.ml < a.ml ? 'home' : 'away') : null;
+  if (!locked.has('reg') && fav) {
+    const f = fav === 'home' ? { abbr: h.abbr, price: rg.reg_home, ev: rg.ev_reg_home } : { abbr: a.abbr, price: rg.reg_away, ev: rg.ev_reg_away };
+    if (has(f.price)) { if (has(f.ev) && f.ev >= NHL_EV_MIN) out.push({ label: `${f.abbr} Reg ML`, price: f.price, ev: f.ev }); }
+    else if (rg.reg_watch === fav) out.push({ label: `${f.abbr} Reg ML`, price: null, ev: null, est: true, note: `regulation line at ${nhlTime(regPullTime(g.time))}` });
   }
   return out;
 }
@@ -421,8 +419,8 @@ function nhlWatchBox(g, w) {
   const conf = [g.away, g.home].every(s => s.goalie && s.goalie.status === 'Confirmed');
   const why = conf ? 'locks next run if it holds' : 'waiting on goalies';
   return `<div class="gc-watch"><div class="h">Watching</div>${w.map(x => `<div><b>${esc(x.label)}${x.est ? '' : ' ' + odds(x.price)}</b>
-    <span class="num pos">${x.est ? '~' : ''}${sgn(x.ev * 100, 1)}%</span>${has(x.til) ? ` <span class="mut">· good til ${odds(x.til)}</span>` : ''}
-    <span class="mut">· ${x.est ? esc(x.note) + ' (value estimated from the moneyline)' : why}</span></div>`).join('')}</div>`;
+    ${x.est ? '' : `<span class="num pos">${sgn(x.ev * 100, 1)}%</span>`}${has(x.til) ? ` <span class="mut">· good til ${odds(x.til)}</span>` : ''}
+    <span class="mut">· ${x.est ? esc(x.note) + ' (model likes this favorite on the moneyline)' : why}</span></div>`).join('')}</div>`;
 }
 function nhlCard(g) {
   const a = g.away, h = g.home;

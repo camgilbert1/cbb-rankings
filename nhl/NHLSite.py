@@ -106,7 +106,7 @@ def build(out_dir, bust=False):
              'ev_under': r['ev_under'], 'model': r['model'], 'run_utc': r['run_utc'],
              'pl': {k: r.get(k) for k in ('pl_home', 'pl_odds_home', 'pl_odds_away', 'p_pl_home', 'ev_pl_home', 'ev_pl_away')},
              'reg': {k: r.get(k) for k in ('p_reg_home', 'p_reg_draw', 'p_reg_away', 'reg_book', 'reg_home', 'reg_draw', 'reg_away',
-                                            'ev_reg_home', 'ev_reg_away', 'est_ev_reg_home', 'est_ev_reg_away')}}
+                                            'ev_reg_home', 'ev_reg_away', 'reg_watch')}}
         lk = by_game.get(r['game_id'])
         if lk is not None:
             g['locked'] = _clean(lk['locked_utc'].iloc[0])
