@@ -907,8 +907,26 @@ def run_v3(models, df_v2, games_today, ratings_df, state, spreads, bet_params=Be
         if p is not None:
             Xb, bx, kp, share, blended = p['Xb'], p['bx'], p['kp'], p['share'], p['margin']
             box_tot, kp_tot, v3_tot = p['box_tot'], p['kp_tot'], p['total']
+            # Pace stretch for totals (ModelV3.pace_stretches): learned from this season's stored pregame predictions.
+            # Failure -> totals as before. Today's games only (team ratings / v3_predict unchanged).
+            paces, full_adj, tot_adj = None, np.zeros(len(Xb)), [None] * len(Xb)
+            poss = Xb['poss_est'].values.astype(float)
+            try:
+                conn = db_connect(); cur = conn.cursor()
+                paces = V3.pace_stretches(cur, df, CURRENT_SEASON, PREDICTIONS_TABLE, name_key)
+                cur.close(); conn.close()
+                c_t, mu_t, n_t = paces['total']
+                full_adj = np.nan_to_num(c_t * (poss - mu_t))
+                v3_tot = np.asarray(v3_tot, dtype=float) + full_adj
+                tot_adj = [round(float(x), 2) for x in full_adj]
+                print(f"  Total pace stretch: {c_t:+.3f} pts per possession vs {mu_t:.1f} (learned from {n_t} stored "
+                      f"games, shrunk); today's moves {full_adj.min():+.1f} to {full_adj.max():+.1f}")
+            except Exception as e:
+                paces, full_adj = None, np.zeros(len(Xb))
+                print(f"::warning::total pace stretch unavailable ({type(e).__name__}: {e}); totals unstretched")
             # First-half scores for the 1H tab (display only, no bets). Any failure leaves them blank this run.
             h1_home = h1_away = [None] * len(Xb)
+            h1_adj = [None] * len(Xb)
             try:
                 conn = db_connect(); cur = conn.cursor()
                 halves = V3.load_halves(cur); cur.close(); conn.close()
@@ -916,13 +934,24 @@ def run_v3(models, df_v2, games_today, ratings_df, state, spreads, bet_params=Be
                 h1_home, h1_away = V3.predict_h1(h1, Xb, blended, v3_tot)
                 print(f"  1H: margin x{h1['margin_share']:.3f}, scoring x{h1['total_share']:.3f} "
                       f"(measured on {h1['n']} games with first-half scores)")
+                if paces is not None:
+                    # Whole 1H pace effect = target; part of it already came in through the stretched full total
+                    c_h, mu_h, n_h = paces['h1']
+                    target = np.nan_to_num(c_h * (poss - mu_h))
+                    extra = target - 0.5 * h1['total_share'] * full_adj
+                    h1_home, h1_away = np.asarray(h1_home) + extra / 2, np.asarray(h1_away) + extra / 2
+                    h1_adj = [round(float(x), 2) for x in target]
+                    print(f"  1H pace stretch: {c_h:+.3f} pts per possession vs {mu_h:.1f} (learned from {n_h} stored "
+                          f"games, shrunk); today's 1H moves {target.min():+.1f} to {target.max():+.1f}")
             except Exception as e:
                 print(f"::warning::1H predictions unavailable ({type(e).__name__}: {e})")
             extras = [{'box_margin': round(float(b), 1), 'kp_margin': round(float(k), 1), 'box_share': round(float(s), 3),
                        'box_total': None if bt is None else round(float(bt), 1), 'kp_total': round(float(kt), 1),
                        'h1_home_score': None if hh is None else round(float(hh), 1),
-                       'h1_away_score': None if ha is None else round(float(ha), 1)}
-                      for b, k, s, bt, kt, hh, ha in zip(bx, kp, share, box_tot, kp_tot, h1_home, h1_away)]
+                       'h1_away_score': None if ha is None else round(float(ha), 1),
+                       'total_pace_adj': ta, 'h1_pace_adj': pa}
+                      for b, k, s, bt, kt, hh, ha, ta, pa in zip(bx, kp, share, box_tot, kp_tot, h1_home, h1_away,
+                                                                tot_adj, h1_adj)]
             records = build_records(Xb, blended, v3_tot, spreads,
                                     f"v3_{datetime.now().strftime('%Y%m%d')}", extras, bet_params=bet_params,
                                     totals=totals, ou_scatter=ou_scatter, big_line_rule=True)
@@ -1049,7 +1078,8 @@ def upload_predictions(records, family=MODEL_FAMILY, table=PREDICTIONS_TABLE):
                 pass
         Betting.ensure_bet_columns(cursor, table)
         Betting.ensure_ou_columns(cursor, table)
-        for col_def in ("box_total DOUBLE", "kp_total DOUBLE", "h1_home_score DOUBLE", "h1_away_score DOUBLE"):
+        for col_def in ("box_total DOUBLE", "kp_total DOUBLE", "h1_home_score DOUBLE", "h1_away_score DOUBLE",
+                        "total_pace_adj DOUBLE", "h1_pace_adj DOUBLE"):
             try:
                 cursor.execute(f"ALTER TABLE {table} ADD COLUMNS ({col_def})")
             except Exception:
@@ -1062,7 +1092,7 @@ def upload_predictions(records, family=MODEL_FAMILY, table=PREDICTIONS_TABLE):
         # Spread bet columns, the O/U line and the O/U bet columns travel together through the MERGE
         extra_cols = Betting.BET_COLUMNS + [('vegas_total', 'DOUBLE')] + Betting.OU_COLUMNS \
                      + [('box_total', 'DOUBLE'), ('kp_total', 'DOUBLE')] \
-                     + [('h1_home_score', 'DOUBLE'), ('h1_away_score', 'DOUBLE')]   # v3 only (NULL for v2)
+                     + [('h1_home_score', 'DOUBLE'), ('h1_away_score', 'DOUBLE'), ('total_pace_adj', 'DOUBLE'), ('h1_pace_adj', 'DOUBLE')]   # v3 only (NULL for v2)
         bet_names = [c for c, _ in extra_cols]
         bet_casts = ', '.join(f"CAST({c} AS {kind}) AS {c}" for c, kind in extra_cols)
         rows, seen = [], set()

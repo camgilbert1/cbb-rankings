@@ -209,6 +209,63 @@ def predict_h1(h1, X, v3_margin, v3_total):
     return (tot + mar) / 2, (tot - mar) / 2
 
 
+# Pace stretch for totals (Dec 8 2026). This season pace moves scoring far more than the model gives: full-game
+# totals ran +3.4 too high in the slowest 30% of games and -2.7 too low in the fastest 30% (missed slope 0.77 pts
+# per possession; 2024-25 0.07, 2025-26 0.04). Each run learns the slope from this season's STORED pregame
+# predictions vs real scores (honest, like the backtest), shrunk toward C0 with K games of weight, and adds
+# adj = c * (poss_est - mean poss). The adjustment applied is stored (total_pace_adj / h1_pace_adj) so later
+# runs measure the miss of the unstretched number. Honest tests (rolling, prior games only), RMSE:
+#   full total  2026-27 16.172 -> 15.969, 2025-26 17.116 -> 17.121, 2024-25 16.442 -> 16.446 (C0 0.05, K 300)
+#   1H total    2026-27 9.866 -> 9.783,   2025-26 10.252 -> 10.259, 2024-25 9.875 -> 9.872   (C0 0.07, K 300)
+# h1_pace_adj is the WHOLE 1H pace effect: the part already inherited through the stretched full total
+# (1H total = 0.5 x share x full total + 0.5 x direct) is subtracted before adding the rest. Margins unchanged.
+TOTAL_PACE_C0, H1_PACE_C0 = 0.05, 0.07      # pts per possession; typical past-season slopes
+PACE_K = 300                                # shrink weight (games)
+PACE_MIN = 50                               # fewer stored games than this -> C0
+
+
+def _pace_slope(s, df, current_season, name_key, c0, target):
+    """s: stored rows (game_date, home_team, away_team, pred, adj[, act]). Returns (c, mu, n)."""
+    cols = ['game_date', 'home_team', 'away_team', 'poss_est'] + ([target] if target else [])
+    cur = df[df['season'] == current_season][cols].copy()
+    for d in (s, cur):
+        d['game_date'] = pd.to_datetime(d['game_date'])
+        d['hk'], d['ak'] = d['home_team'].map(name_key), d['away_team'].map(name_key)
+    m = s.merge(cur.drop(columns=['home_team', 'away_team']), on=['game_date', 'hk', 'ak'], how='inner')
+    act = target or 'act'
+    m = m.dropna(subset=['poss_est', 'pred', act]).drop_duplicates(['game_date', 'hk', 'ak'])
+    n = len(m)
+    if n < PACE_MIN:
+        return c0, float(cur['poss_est'].mean()), n
+    q = m['poss_est'].astype(float)
+    raw = m['pred'].astype(float) - m['adj'].astype(float)          # prediction before any stretch was applied
+    c = float(np.polyfit(q - q.mean(), m[act].astype(float) - raw, 1)[0])
+    return (c * n + c0 * PACE_K) / (n + PACE_K), float(q.mean()), n
+
+
+def pace_stretches(cursor, df, current_season, pred_table, name_key):
+    """{'total': (c, mu, n), 'h1': (c, mu, n)} learned from this season's stored v3 predictions."""
+    for col in ('total_pace_adj', 'h1_pace_adj'):      # record of the stretch applied (also added at save); first run
+        try:
+            cursor.execute(f"ALTER TABLE {pred_table} ADD COLUMNS ({col} DOUBLE)")
+        except Exception:
+            pass
+    cursor.execute(f"""
+        SELECT game_date, home_team, away_team, ml_predicted_total AS pred, COALESCE(total_pace_adj, 0) AS adj
+        FROM {pred_table} WHERE model_family = 'v3' AND ml_predicted_total IS NOT NULL""")
+    s = pd.DataFrame(cursor.fetchall(), columns=['game_date', 'home_team', 'away_team', 'pred', 'adj'])
+    out = {'total': _pace_slope(s, df, current_season, name_key, TOTAL_PACE_C0, 'total')}
+    cursor.execute(f"""
+        SELECT p.game_date, p.home_team, p.away_team, p.h1_home_score + p.h1_away_score AS pred,
+               COALESCE(p.h1_pace_adj, 0) AS adj, h.home_h1 + h.away_h1 AS act
+        FROM {pred_table} p JOIN {HALVES_TABLE} h
+          ON h.game_date = p.game_date AND h.home_team = p.home_team AND h.away_team = p.away_team
+        WHERE p.model_family = 'v3' AND p.h1_home_score IS NOT NULL AND h.home_h1 IS NOT NULL""")
+    s = pd.DataFrame(cursor.fetchall(), columns=['game_date', 'home_team', 'away_team', 'pred', 'adj', 'act'])
+    out['h1'] = _pace_slope(s, df, current_season, name_key, H1_PACE_C0, None)
+    return out
+
+
 def fit_box_model(df, weights, xgb_params):
     m = XGBRegressor(**xgb_params)
     m.fit(df[BOX_M_FEATURES], df['margin'], sample_weight=weights)
