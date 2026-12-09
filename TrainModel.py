@@ -909,7 +909,7 @@ def run_v3(models, df_v2, games_today, ratings_df, state, spreads, bet_params=Be
             box_tot, kp_tot, v3_tot = p['box_tot'], p['kp_tot'], p['total']
             # Pace stretch for totals (ModelV3.pace_stretches): learned from this season's stored pregame predictions.
             # Failure -> totals as before. Today's games only (team ratings / v3_predict unchanged).
-            paces, full_adj, tot_adj = None, np.zeros(len(Xb)), [None] * len(Xb)
+            paces, full_adj, tot_adj, mar_adj = None, np.zeros(len(Xb)), [None] * len(Xb), [None] * len(Xb)
             poss = Xb['poss_est'].values.astype(float)
             try:
                 conn = db_connect(); cur = conn.cursor()
@@ -924,6 +924,16 @@ def run_v3(models, df_v2, games_today, ratings_df, state, spreads, bet_params=Be
             except Exception as e:
                 paces, full_adj = None, np.zeros(len(Xb))
                 print(f"::warning::total pace stretch unavailable ({type(e).__name__}: {e}); totals unstretched")
+            if paces is not None:
+                try:      # margin pace stretch: bigger margins in fast games (the 1H margin inherits it)
+                    c_m, mu_m, n_m = paces['margin']
+                    madj = np.nan_to_num(c_m * blended * (poss - mu_m))
+                    blended = np.asarray(blended, dtype=float) + madj
+                    mar_adj = [round(float(x), 2) for x in madj]
+                    print(f"  Margin pace stretch: {c_m:+.4f} x margin per possession vs {mu_m:.1f} (learned from {n_m} "
+                          f"stored games, shrunk); today's moves {madj.min():+.1f} to {madj.max():+.1f}")
+                except Exception as e:
+                    print(f"::warning::margin pace stretch unavailable ({type(e).__name__}: {e}); margins unstretched")
             # First-half scores for the 1H tab (display only, no bets). Any failure leaves them blank this run.
             h1_home = h1_away = [None] * len(Xb)
             h1_adj = [None] * len(Xb)
@@ -949,9 +959,9 @@ def run_v3(models, df_v2, games_today, ratings_df, state, spreads, bet_params=Be
                        'box_total': None if bt is None else round(float(bt), 1), 'kp_total': round(float(kt), 1),
                        'h1_home_score': None if hh is None else round(float(hh), 1),
                        'h1_away_score': None if ha is None else round(float(ha), 1),
-                       'total_pace_adj': ta, 'h1_pace_adj': pa}
-                      for b, k, s, bt, kt, hh, ha, ta, pa in zip(bx, kp, share, box_tot, kp_tot, h1_home, h1_away,
-                                                                tot_adj, h1_adj)]
+                       'total_pace_adj': ta, 'h1_pace_adj': pa, 'margin_pace_adj': ma}
+                      for b, k, s, bt, kt, hh, ha, ta, pa, ma in zip(bx, kp, share, box_tot, kp_tot, h1_home, h1_away,
+                                                                    tot_adj, h1_adj, mar_adj)]
             records = build_records(Xb, blended, v3_tot, spreads,
                                     f"v3_{datetime.now().strftime('%Y%m%d')}", extras, bet_params=bet_params,
                                     totals=totals, ou_scatter=ou_scatter, big_line_rule=True)
@@ -1079,7 +1089,7 @@ def upload_predictions(records, family=MODEL_FAMILY, table=PREDICTIONS_TABLE):
         Betting.ensure_bet_columns(cursor, table)
         Betting.ensure_ou_columns(cursor, table)
         for col_def in ("box_total DOUBLE", "kp_total DOUBLE", "h1_home_score DOUBLE", "h1_away_score DOUBLE",
-                        "total_pace_adj DOUBLE", "h1_pace_adj DOUBLE"):
+                        "total_pace_adj DOUBLE", "h1_pace_adj DOUBLE", "margin_pace_adj DOUBLE"):
             try:
                 cursor.execute(f"ALTER TABLE {table} ADD COLUMNS ({col_def})")
             except Exception:
@@ -1092,7 +1102,7 @@ def upload_predictions(records, family=MODEL_FAMILY, table=PREDICTIONS_TABLE):
         # Spread bet columns, the O/U line and the O/U bet columns travel together through the MERGE
         extra_cols = Betting.BET_COLUMNS + [('vegas_total', 'DOUBLE')] + Betting.OU_COLUMNS \
                      + [('box_total', 'DOUBLE'), ('kp_total', 'DOUBLE')] \
-                     + [('h1_home_score', 'DOUBLE'), ('h1_away_score', 'DOUBLE'), ('total_pace_adj', 'DOUBLE'), ('h1_pace_adj', 'DOUBLE')]   # v3 only (NULL for v2)
+                     + [('h1_home_score', 'DOUBLE'), ('h1_away_score', 'DOUBLE'), ('total_pace_adj', 'DOUBLE'), ('h1_pace_adj', 'DOUBLE'), ('margin_pace_adj', 'DOUBLE')]   # v3 only (NULL for v2)
         bet_names = [c for c, _ in extra_cols]
         bet_casts = ', '.join(f"CAST({c} AS {kind}) AS {c}" for c, kind in extra_cols)
         rows, seen = [], set()

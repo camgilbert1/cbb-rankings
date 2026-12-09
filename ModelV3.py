@@ -222,10 +222,17 @@ def predict_h1(h1, X, v3_margin, v3_total):
 TOTAL_PACE_C0, H1_PACE_C0 = 0.05, 0.07      # pts per possession; typical past-season slopes
 PACE_K = 300                                # shrink weight (games)
 PACE_MIN = 50                               # fewer stored games than this -> C0
+# Margin pace stretch (Dec 8 2026): this season favorites win by ~20% more than projected in the fastest 30% of games
+# (past seasons ~3-5%). adj = c * margin * (poss_est - mu), learned the same way from stored v3 margins
+# (margin_pace_adj). The 1H margin (share x v3 margin) inherits it. Honest test on the full production margin
+# (box/KenPom + Torvik + NN, rolling): full margin 2026-27 11.580 -> 11.553, 2025-26 11.406 -> 11.410,
+# 2024-25 11.309 -> 11.309; 1H margin 9.477 -> 9.467, past seasons flat.
+MARGIN_PACE_C0, MARGIN_PACE_K = 0.006, 1000   # fraction of the margin per possession; slow learning
 
 
-def _pace_slope(s, df, current_season, name_key, c0, target):
-    """s: stored rows (game_date, home_team, away_team, pred, adj[, act]). Returns (c, mu, n)."""
+def _pace_slope(s, df, current_season, name_key, c0, target, k=PACE_K, scale=False):
+    """s: stored rows (game_date, home_team, away_team, pred, adj[, act]). Returns (c, mu, n).
+    scale=False: miss = c * (poss - mu) (totals). scale=True: miss = c * raw * (poss - mu) (margin)."""
     cols = ['game_date', 'home_team', 'away_team', 'poss_est'] + ([target] if target else [])
     cur = df[df['season'] == current_season][cols].copy()
     for d in (s, cur):
@@ -239,13 +246,18 @@ def _pace_slope(s, df, current_season, name_key, c0, target):
         return c0, float(cur['poss_est'].mean()), n
     q = m['poss_est'].astype(float)
     raw = m['pred'].astype(float) - m['adj'].astype(float)          # prediction before any stretch was applied
-    c = float(np.polyfit(q - q.mean(), m[act].astype(float) - raw, 1)[0])
-    return (c * n + c0 * PACE_K) / (n + PACE_K), float(q.mean()), n
+    miss = m[act].astype(float) - raw
+    if scale:
+        z = raw * (q - q.mean())
+        c = float((z * miss).sum() / (z * z).sum())
+    else:
+        c = float(np.polyfit(q - q.mean(), miss, 1)[0])
+    return (c * n + c0 * k) / (n + k), float(q.mean()), n
 
 
 def pace_stretches(cursor, df, current_season, pred_table, name_key):
-    """{'total': (c, mu, n), 'h1': (c, mu, n)} learned from this season's stored v3 predictions."""
-    for col in ('total_pace_adj', 'h1_pace_adj'):      # record of the stretch applied (also added at save); first run
+    """{'total', 'margin', 'h1'}: (c, mu, n) each, learned from this season's stored v3 predictions."""
+    for col in ('total_pace_adj', 'h1_pace_adj', 'margin_pace_adj'):      # record of the stretch applied (also added at save); first run
         try:
             cursor.execute(f"ALTER TABLE {pred_table} ADD COLUMNS ({col} DOUBLE)")
         except Exception:
@@ -255,6 +267,11 @@ def pace_stretches(cursor, df, current_season, pred_table, name_key):
         FROM {pred_table} WHERE model_family = 'v3' AND ml_predicted_total IS NOT NULL""")
     s = pd.DataFrame(cursor.fetchall(), columns=['game_date', 'home_team', 'away_team', 'pred', 'adj'])
     out = {'total': _pace_slope(s, df, current_season, name_key, TOTAL_PACE_C0, 'total')}
+    cursor.execute(f"""
+        SELECT game_date, home_team, away_team, ml_predicted_margin AS pred, COALESCE(margin_pace_adj, 0) AS adj
+        FROM {pred_table} WHERE model_family = 'v3' AND ml_predicted_margin IS NOT NULL""")
+    s = pd.DataFrame(cursor.fetchall(), columns=['game_date', 'home_team', 'away_team', 'pred', 'adj'])
+    out['margin'] = _pace_slope(s, df, current_season, name_key, MARGIN_PACE_C0, 'margin', k=MARGIN_PACE_K, scale=True)
     cursor.execute(f"""
         SELECT p.game_date, p.home_team, p.away_team, p.h1_home_score + p.h1_away_score AS pred,
                COALESCE(p.h1_pace_adj, 0) AS adj, h.home_h1 + h.away_h1 AS act
