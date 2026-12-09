@@ -41,6 +41,8 @@ jobs:
         run: python nhl/NHLStore.py pull
 
       - name: Predict today's games and lock beta picks
+        env:
+          ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}     # regulation (3-way) prices, once per game ~4 hours before
         run: python nhl/NHLPredict.py --save
 
       - name: Save NHL data to Databricks (volume files)

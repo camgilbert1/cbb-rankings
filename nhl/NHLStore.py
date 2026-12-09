@@ -24,7 +24,7 @@ VOLUME = '/Volumes/workspace/default/nhl_data'
 MODEL_VERSION = 'v4.3'
 FILES = ['games.parquet', 'shots.parquet', 'goalies.parquet', 'shot_xg.parquet', 'skaters.parquet', 'lines.parquet',
          'goalie_starters_log.parquet', 'onice.parquet', 'xg_model_20262027.json',
-         'predictions.parquet', 'predictions_log.parquet', 'picks.parquet', 'updated.json']
+         'predictions.parquet', 'predictions_log.parquet', 'picks.parquet', 'updated.json', 'reg_odds.parquet']
 SITE_FILES = ['predictions.parquet', 'picks.parquet']   # what the website build needs
 
 

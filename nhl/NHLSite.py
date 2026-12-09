@@ -64,7 +64,8 @@ def _record(p):
     def tally(x):
         w, l, pu = (x['result'] == 'W').sum(), (x['result'] == 'L').sum(), (x['result'] == 'P').sum()
         return {'w': int(w), 'l': int(l), 'p': int(pu), 'units': round(float(x['units_won'].sum()), 2)}
-    return {'all': tally(p), 'ml': tally(p[p['market'] == 'ml']), 'total': tally(p[p['market'] == 'total'])}
+    return {'all': tally(p), 'ml': tally(p[p['market'] == 'ml']), 'total': tally(p[p['market'] == 'total']),
+            'pl': tally(p[p['market'] == 'pl']), 'reg': tally(p[p['market'] == 'reg'])}
 
 
 def _history(picks):
@@ -102,7 +103,10 @@ def build(out_dir, bust=False):
         g = {'id': r['game_id'], 'date': r['game_date'], 'time': r['start_utc'], 'away': side('away'), 'home': side('home'),
              'p_home': r['p_home'], 'book': r['book'], 'mkt_home': r['mkt_home'], 'exp_total': r['exp_total'], 'total': r['total'],
              'over_odds': r['over_odds'], 'under_odds': r['under_odds'], 'p_over': r['p_over'], 'ev_over': r['ev_over'],
-             'ev_under': r['ev_under'], 'model': r['model'], 'run_utc': r['run_utc']}
+             'ev_under': r['ev_under'], 'model': r['model'], 'run_utc': r['run_utc'],
+             'pl': {k: r.get(k) for k in ('pl_home', 'pl_odds_home', 'pl_odds_away', 'p_pl_home', 'ev_pl_home', 'ev_pl_away')},
+             'reg': {k: r.get(k) for k in ('p_reg_home', 'p_reg_draw', 'p_reg_away', 'reg_book', 'reg_home', 'reg_draw', 'reg_away',
+                                            'ev_reg_home', 'ev_reg_away', 'est_ev_reg_home', 'est_ev_reg_away')}}
         lk = by_game.get(r['game_id'])
         if lk is not None:
             g['locked'] = _clean(lk['locked_utc'].iloc[0])

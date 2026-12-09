@@ -374,25 +374,45 @@ function goalieLine(s) {
 }
 const nhlTime = iso => iso ? new Date(iso).toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }) + ' ET' : '';
 const nhlRec = s => s && (s.w + s.l + s.p) ? `<b class="num">${s.w}-${s.l}${s.p ? '-' + s.p : ''}</b> <span class="num ${s.units >= 0 ? 'pos' : 'neg'}">${s.units >= 0 ? '+' : ''}${s.units.toFixed(2)}u</span>` : '<span class="mut">no graded picks yet</span>';
+const NHL_MKT = { ml: 'Moneyline', total: 'Total', pl: 'Puck line', reg: 'Regulation' };
+const fairOdds = p => has(p) && p > 0 && p < 1 ? (p >= 0.5 ? -100 * p / (1 - p) : 100 * (1 - p) / p) : null;
+// regulation price is pulled once per game at the first hourly run (:05) within 4 hours of puck drop
+const regPullTime = iso => { const t = new Date(new Date(iso).getTime() - 4 * 3600e3); if (t.getMinutes() > 5) t.setHours(t.getHours() + 1); t.setMinutes(5, 0, 0); return t.toISOString(); };
 function nhlPicks(g) {
   if (g.picks && g.picks.length) return g.picks.map(p => `<div class="official-banner beta-pick">
-      <div class="ob-top"><span class="ob-label">BETA PICK · ${p.market === 'ml' ? 'MONEYLINE' : 'TOTAL'}</span>${p.result ? `<span class="res ${p.result}">${p.result}${p.result !== 'P' ? ' ' + sgn(p.units_won, 2) + 'u' : ''}</span>` : ''}</div>
+      <div class="ob-top"><span class="ob-label">BETA PICK · ${(NHL_MKT[p.market] || p.market).toUpperCase()}</span>${p.result ? `<span class="res ${p.result}">${p.result}${p.result !== 'P' ? ' ' + sgn(p.units_won, 2) + 'u' : ''}</span>` : ''}</div>
       <div class="ob-pick">${esc(p.label)}${has(p.good_til) ? ` <span class="tag good-til">Good til ${p.good_til > 0 ? '+' : ''}${p.good_til}</span>` : ''}</div>
       <div class="ob-meta num">value ${sgn(p.ev * 100, 1)}% · ${fmt(p.prob * 100, 0)}% to win · ${fmt(p.units, 0)}U · locked ${esc(nhlTime(p.locked_utc || g.locked))}</div></div>`).join('');
   if (g.no_pick) return `<div class="nhl-locked mut">Locked ${esc(nhlTime(g.locked))} · ${esc(g.no_pick)}</div>`;
   return '';
 }
 // Bets on watch: the best side of each market with 3%+ value that hasn't locked as a beta pick yet
-const NHL_EV_MIN = 0.03;
+const NHL_EV_MIN = 0.03, NHL_EV_MIN_PL = 0.06, NHL_ML_MAX_FAV = -140;
 const goodTil = prob => { const w = (NHL_EV_MIN + 1 - prob) / prob; return w >= 1 ? Math.ceil(100 * w) : -Math.floor(100 / w); };
 function nhlWatch(g) {
   const locked = new Set((g.picks || []).map(p => p.market)), a = g.away, h = g.home, out = [];
   const best = opts => opts.filter(o => has(o.ev) && has(o.price)).sort((x, y) => y.ev - x.ev)[0];
-  const ml = best([{ label: `${a.abbr} ML`, price: a.ml, ev: a.ev, prob: 1 - g.p_home }, { label: `${h.abbr} ML`, price: h.ml, ev: h.ev, prob: g.p_home }]);
+  const ml = best([{ label: `${a.abbr} ML`, price: a.ml, ev: a.ev, prob: 1 - g.p_home }, { label: `${h.abbr} ML`, price: h.ml, ev: h.ev, prob: g.p_home }]
+    .filter(o => has(o.price) && o.price >= NHL_ML_MAX_FAV));
   if (!locked.has('ml') && ml && ml.ev >= NHL_EV_MIN) out.push({ ...ml, til: goodTil(ml.prob) });
   if (has(g.total)) {
     const tot = best([{ label: `Over ${fmt(g.total)}`, price: g.over_odds ?? -110, ev: g.ev_over }, { label: `Under ${fmt(g.total)}`, price: g.under_odds ?? -110, ev: g.ev_under }]);
     if (!locked.has('total') && tot && tot.ev >= NHL_EV_MIN) out.push(tot);
+  }
+  const pl = g.pl || {}, rg = g.reg || {};
+  if (has(pl.pl_home)) {
+    const b = best([{ label: `${a.abbr} ${sgn(-pl.pl_home, 1)}`, price: pl.pl_odds_away, ev: pl.ev_pl_away },
+                    { label: `${h.abbr} ${sgn(pl.pl_home, 1)}`, price: pl.pl_odds_home, ev: pl.ev_pl_home }]);
+    if (!locked.has('pl') && b && b.ev >= NHL_EV_MIN_PL) out.push(b);
+  }
+  if (!locked.has('reg')) {
+    if (has(rg.reg_home)) {
+      const b = best([{ label: `${a.abbr} Reg ML`, price: rg.reg_away, ev: rg.ev_reg_away }, { label: `${h.abbr} Reg ML`, price: rg.reg_home, ev: rg.ev_reg_home }]);
+      if (b && b.ev >= NHL_EV_MIN) out.push(b);
+    } else {
+      const e = [[a.abbr, rg.est_ev_reg_away], [h.abbr, rg.est_ev_reg_home]].filter(x => has(x[1])).sort((x, y) => y[1] - x[1])[0];
+      if (e && e[1] >= NHL_EV_MIN) out.push({ label: `${e[0]} Reg ML`, price: null, ev: e[1], est: true, note: `regulation line at ${nhlTime(regPullTime(g.time))}` });
+    }
   }
   return out;
 }
@@ -400,13 +420,14 @@ function nhlWatchBox(g, w) {
   if (!w.length) return '';
   const conf = [g.away, g.home].every(s => s.goalie && s.goalie.status === 'Confirmed');
   const why = conf ? 'locks next run if it holds' : 'waiting on goalies';
-  return `<div class="gc-watch"><div class="h">Watching</div>${w.map(x => `<div><b>${esc(x.label)} ${odds(x.price)}</b>
-    <span class="num pos">${sgn(x.ev * 100, 1)}%</span>${has(x.til) ? ` <span class="mut">· good til ${odds(x.til)}</span>` : ''}
-    <span class="mut">· ${why}</span></div>`).join('')}</div>`;
+  return `<div class="gc-watch"><div class="h">Watching</div>${w.map(x => `<div><b>${esc(x.label)}${x.est ? '' : ' ' + odds(x.price)}</b>
+    <span class="num pos">${x.est ? '~' : ''}${sgn(x.ev * 100, 1)}%</span>${has(x.til) ? ` <span class="mut">· good til ${odds(x.til)}</span>` : ''}
+    <span class="mut">· ${x.est ? esc(x.note) + ' (value estimated from the moneyline)' : why}</span></div>`).join('')}</div>`;
 }
 function nhlCard(g) {
   const a = g.away, h = g.home;
-  const evs = [a.ev, h.ev, g.ev_over, g.ev_under].filter(has), best = Math.max(...evs);
+  const pl = g.pl || {}, rg = g.reg || {};
+  const evs = [a.ev, h.ev, g.ev_over, g.ev_under, pl.ev_pl_home, pl.ev_pl_away, rg.ev_reg_home, rg.ev_reg_away].filter(has), best = Math.max(...evs);
   const watch = nhlWatch(g);
   const isBest = v => has(v) && v > 0 && v === best;
   const rows = [
@@ -416,9 +437,23 @@ function nhlCard(g) {
     rows.push([`Over ${fmt(g.total)}`, odds(g.over_odds ?? -110), odds(g.p_over >= 0.5 ? -100 * g.p_over / (1 - g.p_over) : 100 * (1 - g.p_over) / g.p_over), evCell(g.ev_over, isBest(g.ev_over))]);
     rows.push([`Under ${fmt(g.total)}`, odds(g.under_odds ?? -110), odds((1 - g.p_over) >= 0.5 ? -100 * (1 - g.p_over) / g.p_over : 100 * g.p_over / (1 - g.p_over)), evCell(g.ev_under, isBest(g.ev_under))]);
   }
+  const more = [];   // puck line + regulation go in a dropdown so the card isn't cluttered
+  if (has(pl.pl_home)) {
+    more.push([`${esc(a.abbr)} ${sgn(-pl.pl_home, 1)}`, odds(pl.pl_odds_away), odds(fairOdds(1 - pl.p_pl_home)), evCell(pl.ev_pl_away, isBest(pl.ev_pl_away))]);
+    more.push([`${esc(h.abbr)} ${sgn(pl.pl_home, 1)}`, odds(pl.pl_odds_home), odds(fairOdds(pl.p_pl_home)), evCell(pl.ev_pl_home, isBest(pl.ev_pl_home))]);
+  }
+  if (has(rg.p_reg_home)) {
+    const pend = `<span class="mut small">${esc(nhlTime(regPullTime(g.time)))}</span>`;
+    more.push([`${esc(a.abbr)} Reg`, has(rg.reg_away) ? odds(rg.reg_away) : pend, odds(fairOdds(rg.p_reg_away)), has(rg.reg_away) ? evCell(rg.ev_reg_away, isBest(rg.ev_reg_away)) : '<span>—</span>']);
+    more.push([`${esc(h.abbr)} Reg`, has(rg.reg_home) ? odds(rg.reg_home) : pend, odds(fairOdds(rg.p_reg_home)), has(rg.reg_home) ? evCell(rg.ev_reg_home, isBest(rg.ev_reg_home)) : '<span>—</span>']);
+    more.push([`Tie after 60 <span class="mut small">(OT)</span>`, has(rg.reg_draw) ? odds(rg.reg_draw) : '', odds(fairOdds(rg.p_reg_draw)), '<span></span>']);
+  }
   const market = `<div class="gc-market"><div class="gc-mrow gc-mhead"><span></span><span>${esc(g.book || 'Vegas')}</span><span>Model</span><span>Value</span></div>
     ${rows.map(([l, v, m, e]) => `<div class="gc-mrow"><span>${l}</span><span class="num">${v}</span><span class="num gc-model">${m}</span>${e}</div>`).join('')}
-    <div class="gc-mrow"><span>Expected total</span><span></span><span class="num gc-model">${fmt(g.exp_total, 2)}</span><span></span></div></div>`;
+    <div class="gc-mrow"><span>Expected total</span><span></span><span class="num gc-model">${fmt(g.exp_total, 2)}</span><span></span></div>
+    ${more.length ? (() => { const top = Math.max(...[pl.ev_pl_home, pl.ev_pl_away, rg.ev_reg_home, rg.ev_reg_away].filter(has));
+      return `<details class="gc-more"><summary>Puck line &amp; regulation${isFinite(top) && top > 0 ? ` <span class="num pos">best ${sgn(top * 100, 1)}%</span>` : ''}</summary>
+      ${more.map(([l, v, m, e]) => `<div class="gc-mrow"><span>${l}</span><span class="num">${v}</span><span class="num gc-model">${m}</span>${e}</div>`).join('')}</details>`; })() : ''}</div>`;
   const lineup = [a, h].filter(s => has(s.lineup) && Math.abs(s.lineup) >= 0.4)
     .map(s => `<div><b>${esc(s.abbr)}</b> lineup ${s.lineup > 0 ? 'stronger' : 'weaker'} than its recent games <span class="num mut">(${sgn(s.lineup, 2)})</span></div>`).join('');
   const goalies = `<div class="gc-goalies"><div class="h">Starting goalies</div>${goalieLine(a)}${goalieLine(h)}${lineup ? `<div class="h" style="margin-top:6px">Lineup</div>${lineup}` : ''}</div>`;
@@ -439,7 +474,7 @@ function renderNHL() {
       <div class="sub">${niceDate(day, { weekday: 'long', month: 'long', day: 'numeric' })} · ${gs.length} games · ${conf} of ${gs.length * 2} goalies confirmed · model run ${run}</div></div></div>
     ${nhlViews('games')}
     <div class="controls">${dates.slice(0, 3).map(d => `<button class="chip${d === day ? ' on' : ''}" data-day="${d}">${esc(niceDate(d))}</button>`).join('')}</div>
-    ${S.nhl.record ? `<div class="nhl-record">Beta picks${S.nhl.model_version ? ` <span class="mut">(model ${esc(S.nhl.model_version)})</span>` : ''}: ${nhlRec(S.nhl.record.all)} <span class="mut">· ML ${nhlRec(S.nhl.record.ml)} · Totals ${nhlRec(S.nhl.record.total)}</span></div>` : ''}
+    ${S.nhl.record ? `<div class="nhl-record">Beta picks${S.nhl.model_version ? ` <span class="mut">(model ${esc(S.nhl.model_version)})</span>` : ''}: ${nhlRec(S.nhl.record.all)} <span class="mut">· ML ${nhlRec(S.nhl.record.ml)} · Totals ${nhlRec(S.nhl.record.total)}${S.nhl.record.pl ? ` · Puck line ${nhlRec(S.nhl.record.pl)}` : ''}${S.nhl.record.reg ? ` · Regulation ${nhlRec(S.nhl.record.reg)}` : ''}</span></div>` : ''}
     <div class="nhl-note mut">No official picks yet: beta picks lock once both goalies are confirmed and the model sees 3%+ value, and are tracked to see if they hold up. <b>Model</b> = our fair odds (no sportsbook cut). <b>Value</b> = expected return per 1 unit at the listed price if our odds are right.
       Goalies marked <i>Expected</i> can change; the model is re-run as starters are confirmed.</div>
     <div class="cards">${gs.map(nhlCard).join('')}</div>`;
@@ -464,16 +499,16 @@ function renderNHLResults() {
       <td class="num">${esc(niceDate(p.game_date, { month: 'short', day: 'numeric' }))}</td>
       <td>${esc(p.away_abbrev)} <span class="mut">@</span> ${esc(p.home_abbrev)}${p.score ? ` <span class="mut num">${esc(p.score)}</span>` : ''}</td>
       <td>${esc(p.label)}${has(p.good_til) ? ` <span class="tag good-til">Good til ${p.good_til > 0 ? '+' : ''}${p.good_til}</span>` : ''}
-        <div class="mut small">${p.market === 'ml' ? 'Moneyline' : 'Total'} · ${fmt(p.prob * 100, 0)}% to win · locked ${esc(nhlTime(p.locked_utc))}</div></td>
+        <div class="mut small">${NHL_MKT[p.market] || p.market} · ${fmt(p.prob * 100, 0)}% to win · locked ${esc(nhlTime(p.locked_utc))}</div></td>
       <td class="num">${sgn(p.ev * 100, 1)}%</td>
       <td>${p.result ? `<span class="res ${p.result}">${p.result}</span>` : '<span class="mut">Pending</span>'}</td>
       <td class="num ${p.result ? (p.units_won >= 0 ? 'pos' : 'neg') : 'mut'}">${p.result ? sgn(p.units_won, 2) + 'u' : '—'}</td></tr>`).join('')
-    || `<tr><td colspan="6" class="mut">No beta picks yet for this model. Picks lock once both goalies are confirmed and the model sees 3%+ value.</td></tr>`;
+    || `<tr><td colspan="6" class="mut">No beta picks yet for this model. Picks lock once both goalies are confirmed (or at the last run before puck drop) and the model sees 3%+ value (6%+ on the puck line).</td></tr>`;
   $app.innerHTML = `
     <div class="page-head"><div><h1>🏒 NHL Results <span class="tag beta">BETA</span></h1>
       <div class="sub">Beta picks${S.nhl.model_version ? ` from model ${esc(S.nhl.model_version)}` : ''} · 1 unit each · not official picks</div></div></div>
     ${nhlViews('results')}
-    <div class="strip">${tile('All beta picks', H)}${tile('Moneyline', H.filter(p => p.market === 'ml'))}${tile('Totals', H.filter(p => p.market === 'total'))}</div>
+    <div class="strip">${tile('All beta picks', H)}${tile('Moneyline', H.filter(p => p.market === 'ml'))}${tile('Totals', H.filter(p => p.market === 'total'))}${tile('Puck line', H.filter(p => p.market === 'pl'))}${tile('Regulation', H.filter(p => p.market === 'reg'))}</div>
     <div class="panel"><h2>Pick history <small>newest first</small></h2>
       <div class="table-wrap"><table><thead><tr><th>Date</th><th>Game</th><th>Pick</th><th>Value</th><th>Result</th><th>Units</th></tr></thead>
       <tbody>${rows}</tbody></table></div>

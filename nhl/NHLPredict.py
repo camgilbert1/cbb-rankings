@@ -36,6 +36,7 @@ import NHLGoalies as NG  # noqa: E402
 import NHLLines as NL  # noqa: E402
 import NHLPull as NP  # noqa: E402
 import NHLLineup as LU  # noqa: E402
+import NHLRegulation as NR  # noqa: E402
 import NHLRatings as R  # noqa: E402
 from NHLStore import MODEL_VERSION  # noqa: E402
 
@@ -128,7 +129,9 @@ def espn_lines(day):
             out[(t['home'], t['away'])] = {'ml_home': (it.get('homeTeamOdds') or {}).get('moneyLine'),
                                            'ml_away': (it.get('awayTeamOdds') or {}).get('moneyLine'),
                                            'total': it.get('overUnder'), 'over_odds': it.get('overOdds'),
-                                           'under_odds': it.get('underOdds'), 'book': (it.get('provider') or {}).get('name')}
+                                           'under_odds': it.get('underOdds'), 'book': (it.get('provider') or {}).get('name'),
+                                           'pl_home': it.get('spread'), 'pl_odds_home': (it.get('homeTeamOdds') or {}).get('spreadOdds'),
+                                           'pl_odds_away': (it.get('awayTeamOdds') or {}).get('spreadOdds')}
     return out
 
 
@@ -172,6 +175,9 @@ UPDATED = os.path.join(R.ROOT, 'updated.json')                 # ET date of the 
 # confirms: Kraken's Kokko stayed "Expected" all day Dec 8 and started). Morning "Expected" can be wrong (3 of 20 on
 # Dec 8), so earlier runs still wait for Confirmed.
 EV_MIN = 0.03              # value of 3%+ at the price shown when the pick locks
+EV_MIN_PL = 0.06           # puck line needs 6%+ (Dec 9 2026: backtest +1.2% ROI at 6%, -2.8% at 3%; user chose 6%)
+ML_MAX_FAV = -140          # no moneyline pick on a favorite priced worse than -140 (user's limit, Dec 9 2026)
+REG_HOLD = 1.0             # cut added to the estimated regulation price ("Watching" only; the real price decides picks)
 UNITS = 1.0
 REQUIRE_CONFIRMED = True   # both starting goalies must be Confirmed (except at the game's last run, see final_run)
 RUN_EVERY_MIN = 60         # runs come hourly (PC task, 9:05 AM - 7:05 PM MT)
@@ -190,7 +196,10 @@ KEEP = ['game_date', 'game_id', 'start_utc', 'away_abbrev', 'home_abbrev', 'pred
         'model_ml_away', 'model_ml_home', 'book', 'ml_away', 'ml_home', 'mkt_home', 'ev_away', 'ev_home', 'exp_total',
         'total', 'over_odds', 'under_odds', 'p_over', 'ev_over', 'ev_under', 'away_goalie', 'away_goalie_status',
         'away_goalie_rating', 'home_goalie', 'home_goalie_status', 'home_goalie_rating', 'away_b2b', 'home_b2b',
-        'away_lineup', 'home_lineup', 'model', 'run_utc']
+        'away_lineup', 'home_lineup', 'model', 'run_utc',
+        'pl_home', 'pl_odds_home', 'pl_odds_away', 'p_pl_home', 'ev_pl_home', 'ev_pl_away',
+        'p_reg_home', 'p_reg_draw', 'p_reg_away', 'reg_book', 'reg_home', 'reg_draw', 'reg_away', 'ev_reg_home', 'ev_reg_away',
+        'est_ev_reg_home', 'est_ev_reg_away']
 
 
 def _num(df, cols):
@@ -206,7 +215,8 @@ def save_predictions(j, now):
                                          'rel_v_prod': 'home_lineup', 'rel_v_prod_a': 'away_lineup'})
     df['model'] = MODEL_VERSION
     df['run_utc'] = now.isoformat(timespec='seconds')
-    df = _num(df[KEEP].copy(), ['ml_away', 'ml_home', 'total', 'over_odds', 'under_odds'])
+    df = _num(df.reindex(columns=KEEP).copy(), ['ml_away', 'ml_home', 'total', 'over_odds', 'under_odds', 'pl_home', 'pl_odds_home',
+                                                'pl_odds_away', 'reg_home', 'reg_draw', 'reg_away'])
     old = pd.read_parquet(PRED_FILE) if os.path.exists(PRED_FILE) else pd.DataFrame(columns=KEEP)
     pd.concat([old[~old['game_id'].isin(df['game_id'])], df], ignore_index=True).to_parquet(PRED_FILE, index=False)
     log = pd.read_parquet(PRED_LOG) if os.path.exists(PRED_LOG) else pd.DataFrame(columns=KEEP)
@@ -244,23 +254,35 @@ def lock_picks(j, now):
                 'away_goalie': r['away_goalie'], 'home_goalie': r['home_goalie'], 'goalies_confirmed': confirmed,
                 'result': None, 'units_won': None, 'model_version': MODEL_VERSION}
         price = lambda v: v if v is not None and v == v else -110  # noqa: E731  (total prices default to -110)
-        ml = [('away', r['away_abbrev'], r['ml_away'], 1 - r['p_home'], r['ev_away']),
-              ('home', r['home_abbrev'], r['ml_home'], r['p_home'], r['ev_home'])]
+        ml = [o for o in (('away', r['away_abbrev'], r['ml_away'], 1 - r['p_home'], r['ev_away']),
+                          ('home', r['home_abbrev'], r['ml_home'], r['p_home'], r['ev_home']))
+              if o[2] is not None and o[2] == o[2] and float(o[2]) >= ML_MAX_FAV]
+        pl, reg = [], []
+        if r.get('pl_home') == r.get('pl_home') and r.get('pl_home') is not None:
+            pl = [('home', f"{r['home_abbrev']} {float(r['pl_home']):+.1f}", r['pl_odds_home'], r['p_pl_home'], r['ev_pl_home']),
+                  ('away', f"{r['away_abbrev']} {-float(r['pl_home']):+.1f}", r['pl_odds_away'], 1 - r['p_pl_home'], r['ev_pl_away'])]
+        if r.get('reg_home') == r.get('reg_home') and r.get('reg_home') is not None:
+            reg = [('home', f"{r['home_abbrev']} Reg ML", r['reg_home'], r['p_reg_home'], r['ev_reg_home']),
+                   ('away', f"{r['away_abbrev']} Reg ML", r['reg_away'], r['p_reg_away'], r['ev_reg_away'])]
         tot = [('over', f'Over {r["total"]}', price(r['over_odds']), r['p_over'], r['ev_over']),
                ('under', f'Under {r["total"]}', price(r['under_odds']), r['p_under'], r['ev_under'])]
-        for market, opts in (('ml', ml), ('total', tot)):
+        for market, opts in (('ml', ml), ('total', tot), ('pl', pl), ('reg', reg)):
             if (gid, market) in done:
                 continue
             opts = [o for o in opts if o[4] == o[4] and o[2] is not None and o[2] == o[2]]
             if not opts:
                 continue
             side, label, pr, prob, value = max(opts, key=lambda o: o[4])
-            if value >= EV_MIN:
+            bar = EV_MIN_PL if market == 'pl' else EV_MIN
+            if value >= bar:
+                til = good_til(float(prob), bar) if market in ('ml', 'pl', 'reg') else None
+                if market == 'ml' and til is not None and til < ML_MAX_FAV:
+                    til = ML_MAX_FAV
+                line = r['total'] if market == 'total' else (float(r['pl_home']) * (1 if side == 'home' else -1) if market == 'pl' else None)
                 new.append({**base, 'market': market, 'side': side,
-                            'label': f'{label} {int(pr):+d}' if market == 'total' else f'{label} ML {int(pr):+d}',
-                            'price': float(pr), 'line': r['total'] if market == 'total' else None,
-                            'prob': float(prob), 'ev': float(value), 'units': UNITS,
-                            'good_til': good_til(float(prob)) if market == 'ml' else None})
+                            'label': f'{label} ML {int(pr):+d}' if market == 'ml' else f'{label} {int(pr):+d}',
+                            'price': float(pr), 'line': line, 'prob': float(prob), 'ev': float(value), 'units': UNITS,
+                            'good_til': til})
     if new:
         picks = pd.concat([picks, pd.DataFrame(new)], ignore_index=True)
         picks.to_parquet(PICKS_FILE, index=False)
@@ -275,7 +297,7 @@ def grade_picks():
     if not os.path.exists(PICKS_FILE):
         return
     picks = pd.read_parquet(PICKS_FILE)
-    g = pd.read_parquet(os.path.join(R.ROOT, 'games.parquet'), columns=['game_id', 'home_score', 'away_score']).set_index('game_id')
+    g = pd.read_parquet(os.path.join(R.ROOT, 'games.parquet'), columns=['game_id', 'home_score', 'away_score', 'last_period_type']).set_index('game_id')
     todo = picks['result'].isna() & (picks['market'] != 'none') & picks['game_id'].isin(g.index)
     if not todo.any():
         return
@@ -285,6 +307,12 @@ def grade_picks():
         if p['market'] == 'ml':
             won = (hs > as_) if p['side'] == 'home' else (as_ > hs)
             res = 'W' if won else 'L'
+        elif p['market'] == 'reg':       # regulation moneyline: overtime / shootout = loss
+            won = g.loc[p['game_id'], 'last_period_type'] == 'REG' and ((hs > as_) if p['side'] == 'home' else (as_ > hs))
+            res = 'W' if won else 'L'
+        elif p['market'] == 'pl':        # puck line: final score incl. OT / shootout, as books settle it
+            mg = (hs - as_) if p['side'] == 'home' else (as_ - hs)
+            res = 'W' if mg + p['line'] > 0 else 'L'
         else:
             tot = hs + as_
             res = 'P' if tot == p['line'] else ('W' if (tot > p['line']) == (p['side'] == 'over') else 'L')
@@ -357,6 +385,37 @@ def predict(day=None, update=None, save=False):
     gap = j['exp_total'] - pd.to_numeric(j['total'], errors='coerce')
     j['p_over'] = 1 / (1 + np.exp(-(ou[0] + ou[1] * gap)))          # NaN when there's no line
     j['p_under'] = 1 - j['p_over']
+    # puck line and regulation (NHLRegulation empty-net model)
+    try:
+        scale, T = NR.en_model()
+        pr = NR.probs(j['lam'], j['lam_a'], scale, T)
+        for c in pr.columns:
+            j[c] = pr[c].values
+    except Exception as ex:
+        print(f'::warning::puck line / regulation chances unavailable ({type(ex).__name__}: {ex})')
+        for c in ('p_reg_home', 'p_reg_draw', 'p_reg_away', 'p_h2', 'p_a2'):
+            j[c] = np.nan
+    for c in ('pl_home', 'pl_odds_home', 'pl_odds_away'):
+        j[c] = pd.to_numeric(pd.Series([lines.get((hh, aa), {}).get(c) for hh, aa in zip(j['home_abbrev'], j['away_abbrev'])],
+                                       index=j.index), errors='coerce')
+    j['p_pl_home'] = np.where(j['pl_home'] < 0, j['p_h2'], np.where(j['pl_home'] > 0, 1 - j['p_a2'], np.nan))
+    j['ev_pl_home'] = [ev(p, m) for p, m in zip(j['p_pl_home'], j['pl_odds_home'])]
+    j['ev_pl_away'] = [ev(1 - p, m) for p, m in zip(j['p_pl_home'], j['pl_odds_away'])]
+    if save:
+        NR.pull_reg_odds(j, now)
+    ro = NR.load_reg_odds()
+    for c in ('reg_book', 'reg_home', 'reg_draw', 'reg_away'):
+        j[c] = j.index.map(ro[c]) if c in ro and len(ro) else np.nan
+    for c in ('reg_home', 'reg_draw', 'reg_away'):
+        j[c] = pd.to_numeric(j[c], errors='coerce')
+    j['ev_reg_home'] = [ev(p, m) for p, m in zip(j['p_reg_home'], j['reg_home'])]
+    j['ev_reg_away'] = [ev(p, m) for p, m in zip(j['p_reg_away'], j['reg_away'])]
+    # before the real regulation price: estimate it from the moneyline (market win chance minus about half the tie
+    # chance, plus a typical 3-way cut), only to flag "Watching"
+    est_h = (j['mkt_home'] - 0.5 * j['p_reg_draw']) * REG_HOLD
+    est_a = ((1 - j['mkt_home']) - 0.5 * j['p_reg_draw']) * REG_HOLD
+    j['est_ev_reg_home'] = j['p_reg_home'] / est_h - 1
+    j['est_ev_reg_away'] = j['p_reg_away'] / est_a - 1
     j['model_ml_home'] = j['p_home'].map(american)
     j['model_ml_away'] = (1 - j['p_home']).map(american)
     j['ev_home'] = [ev(p, m) for p, m in zip(j['p_home'], j['ml_home'])]

@@ -429,3 +429,10 @@ details[open] > summary .caret { transform: rotate(180deg); }
 .tag.good-til { background: var(--green-bg); color: var(--green); vertical-align: 3px; font-size: 11px; }
 .gc-watch { margin: 0 14px 12px; padding: 10px 12px; border-radius: 8px; border: 1px dashed var(--line-2); font-size: 14px; line-height: 1.75; }
 .gc-watch .h { color: var(--muted); font-weight: 700; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+
+/* NHL: puck line + regulation rows in a dropdown */
+.gc-more { margin-top: 4px; border-top: 1px solid var(--line); }
+.gc-more summary { cursor: pointer; list-style: none; padding: 6px 0 2px; font-size: 12px; color: var(--muted); }
+.gc-more summary::-webkit-details-marker { display: none; }
+.gc-more summary::before { content: '▸ '; }
+.gc-more[open] summary::before { content: '▾ '; }
