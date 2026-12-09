@@ -376,8 +376,9 @@ const nhlTime = iso => iso ? new Date(iso).toLocaleTimeString('en-US', { timeZon
 const nhlRec = s => s && (s.w + s.l + s.p) ? `<b class="num">${s.w}-${s.l}${s.p ? '-' + s.p : ''}</b> <span class="num ${s.units >= 0 ? 'pos' : 'neg'}">${s.units >= 0 ? '+' : ''}${s.units.toFixed(2)}u</span>` : '<span class="mut">no graded picks yet</span>';
 const NHL_MKT = { ml: 'Moneyline', total: 'Total', pl: 'Puck line', reg: 'Regulation' };
 const fairOdds = p => has(p) && p > 0 && p < 1 ? (p >= 0.5 ? -100 * p / (1 - p) : 100 * (1 - p) / p) : null;
-// regulation price is pulled once per game at the first hourly run (:05) within 4 hours of puck drop
-const regPullTime = iso => { const t = new Date(new Date(iso).getTime() - 4 * 3600e3); if (t.getMinutes() > 5) t.setHours(t.getHours() + 1); t.setMinutes(5, 0, 0); return t.toISOString(); };
+// regulation prices for the whole slate are pulled at the first hourly run (:05) within 4 hours of the day's first puck drop
+const regPullTime = g => { const first = S.nhl.games.filter(x => x.date === g.date && x.time).map(x => x.time).sort()[0] || g.time;
+  const t = new Date(new Date(first).getTime() - 4 * 3600e3); if (t.getMinutes() > 5) t.setHours(t.getHours() + 1); t.setMinutes(5, 0, 0); return t.toISOString(); };
 function nhlPicks(g) {
   if (g.picks && g.picks.length) return g.picks.map(p => `<div class="official-banner beta-pick">
       <div class="ob-top"><span class="ob-label">BETA PICK · ${(NHL_MKT[p.market] || p.market).toUpperCase()}</span>${p.result ? `<span class="res ${p.result}">${p.result}${p.result !== 'P' ? ' ' + sgn(p.units_won, 2) + 'u' : ''}</span>` : ''}</div>
@@ -410,7 +411,7 @@ function nhlWatch(g) {
   if (!locked.has('reg') && fav) {
     const f = fav === 'home' ? { abbr: h.abbr, price: rg.reg_home, ev: rg.ev_reg_home } : { abbr: a.abbr, price: rg.reg_away, ev: rg.ev_reg_away };
     if (has(f.price)) { if (has(f.ev) && f.ev >= NHL_EV_MIN) out.push({ label: `${f.abbr} Reg ML`, price: f.price, ev: f.ev }); }
-    else if (rg.reg_watch === fav) out.push({ label: `${f.abbr} Reg ML`, price: null, ev: null, est: true, note: `regulation line at ${nhlTime(regPullTime(g.time))}` });
+    else if (rg.reg_watch === fav) out.push({ label: `${f.abbr} Reg ML`, price: null, ev: null, est: true, note: `regulation line at ${nhlTime(regPullTime(g))}` });
   }
   return out;
 }
@@ -441,7 +442,7 @@ function nhlCard(g) {
     more.push([`${esc(h.abbr)} ${sgn(pl.pl_home, 1)}`, odds(pl.pl_odds_home), odds(fairOdds(pl.p_pl_home)), evCell(pl.ev_pl_home, isBest(pl.ev_pl_home))]);
   }
   if (has(rg.p_reg_home)) {
-    const pend = `<span class="mut small">${esc(nhlTime(regPullTime(g.time)))}</span>`;
+    const pend = `<span class="mut small">${esc(nhlTime(regPullTime(g)))}</span>`;
     more.push([`${esc(a.abbr)} Reg`, has(rg.reg_away) ? odds(rg.reg_away) : pend, odds(fairOdds(rg.p_reg_away)), has(rg.reg_away) ? evCell(rg.ev_reg_away, isBest(rg.ev_reg_away)) : '<span>—</span>']);
     more.push([`${esc(h.abbr)} Reg`, has(rg.reg_home) ? odds(rg.reg_home) : pend, odds(fairOdds(rg.p_reg_home)), has(rg.reg_home) ? evCell(rg.ev_reg_home, isBest(rg.ev_reg_home)) : '<span>—</span>']);
     more.push([`Tie after 60 <span class="mut small">(OT)</span>`, has(rg.reg_draw) ? odds(rg.reg_draw) : '', odds(fairOdds(rg.p_reg_draw)), '<span></span>']);

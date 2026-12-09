@@ -12,14 +12,15 @@ Honest backtest (fit on earlier seasons, 2024-25 / 2025-26 / 2026-27): regulatio
 1.0906 -> 1.0665, 1.0239 -> 1.0156; favorite -1.5 log loss 0.6726 / 0.6225 / 0.6513 (market 0.6683 / 0.6230 / 0.6506);
 puck line picks at 6%+ value: +0.3% / +0.2% / +10.4% ROI at closing prices (at 3%+: -2.8% overall).
 
-Regulation prices: The Odds API market h2h_3_way (one credit per game). Each game's price is pulled once, at the
-first run within REG_PULL_HOURS of its start, and kept in nhl_parsed/reg_odds.parquet. The free plan is 500 credits
+Regulation prices: The Odds API market h2h_3_way (one credit per game). The whole slate is pulled together at the first
+run within REG_PULL_HOURS of the day's first puck drop (games not posted yet retry each run; each game once), and kept in nhl_parsed/reg_odds.parquet. The free plan is 500 credits
 a month shared with the CBB lines (2 per CBB run), so the pull stops when fewer than CREDIT_FLOOR remain.
 """
 
 import os
 import sys
 from datetime import timedelta
+from zoneinfo import ZoneInfo
 
 import numpy as np
 import pandas as pd
@@ -32,6 +33,7 @@ import NHLRatings as R  # noqa: E402
 REG_ODDS = os.path.join(R.ROOT, 'reg_odds.parquet')
 API = 'https://api.the-odds-api.com/v4/sports/icehockey_nhl'
 REG_PULL_HOURS = 4
+MT = ZoneInfo('America/Denver')
 CREDIT_FLOOR = 50
 BOOKS = ['draftkings', 'fanduel', 'betmgm', 'williamhill_us', 'betrivers', 'fanatics', 'bovada']
 NICK = {'ANA': 'Ducks', 'BOS': 'Bruins', 'BUF': 'Sabres', 'CGY': 'Flames', 'CAR': 'Hurricanes', 'CHI': 'Blackhawks',
@@ -80,12 +82,21 @@ def probs(lam_home, lam_away, scale, T):
 
 
 def pull_reg_odds(j, now):
-    """Regulation prices for games starting within REG_PULL_HOURS that don't have one yet (one credit per game).
+    """Regulation prices for all of today's unstarted games once the slate window opens (one credit per game).
     j: today's predictions indexed by game_id with start_utc / home_abbrev / away_abbrev. Never raises."""
     key = os.environ.get('ODDS_API_KEY')
     have = pd.read_parquet(REG_ODDS) if os.path.exists(REG_ODDS) else pd.DataFrame(columns=['game_id'])
     start = pd.to_datetime(j['start_utc'], utc=True)
-    due = j[(start > now) & (start - pd.Timestamp(now) <= timedelta(hours=REG_PULL_HOURS)) & ~j.index.isin(have['game_id'])]
+    now_ts = pd.Timestamp(now)
+    # whole slate at once: the window opens at the first run within REG_PULL_HOURS of the day's first puck drop and
+    # stays open for the day (a pull already made today keeps it open after the early games start), so games whose
+    # line wasn't posted yet are retried each run
+    pulled_today = (pd.to_datetime(have['pulled_utc'], utc=True).dt.tz_convert(MT).dt.date == now_ts.tz_convert(MT).date()).any() \
+        if 'pulled_utc' in have and len(have) else False
+    upcoming = start > now_ts
+    if not upcoming.any() or not (pulled_today or start[upcoming].min() - now_ts <= timedelta(hours=REG_PULL_HOURS)):
+        return
+    due = j[upcoming & ~j.index.isin(have['game_id'])]
     if due.empty:
         return
     if not key:
