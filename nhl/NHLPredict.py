@@ -201,6 +201,7 @@ EV_MIN_ML = 0.03           # moneyline: 3%+ on the market blend below (was 6% on
 # blend log loss 0.6628 vs market 0.6639 vs ours 0.6646; ML picks at 3%+ +4.5% ROI, positive in all 4 seasons
 # (ours alone at 6%+: +2.5%, one losing season). ~7 ML plays a week; some nights none.
 BLEND_W = 0.5
+EV_MIN_TOT = 0.06          # totals need 6%+ (Dec 10 2026, 3 seasons: 3% +2.3% ROI, 6% +8.7%; a market blend did not help totals)
 ML_MAX_FAV = -140          # no moneyline pick on a favorite priced worse than -140 (user's limit, Dec 9 2026)
 UNITS = 1.0
 REQUIRE_CONFIRMED = True   # both starting goalies must be Confirmed (except at the game's last run, see final_run)
@@ -308,7 +309,7 @@ def lock_picks(j, now):
             if not opts:
                 continue
             side, label, pr, prob, value = max(opts, key=lambda o: o[4])
-            bar = EV_MIN_PL if market == 'pl' else EV_MIN_ML if market == 'ml' else EV_MIN
+            bar = {'pl': EV_MIN_PL, 'ml': EV_MIN_ML, 'total': EV_MIN_TOT}.get(market, EV_MIN)
             if value >= bar:
                 til = good_til(float(prob), bar) if market in ('ml', 'pl', 'reg') else None
                 if market == 'ml' and til is not None and til < ML_MAX_FAV:
