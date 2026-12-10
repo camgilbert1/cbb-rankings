@@ -195,7 +195,12 @@ UPDATED = os.path.join(R.ROOT, 'updated.json')                 # ET date of the 
 # Dec 8), so earlier runs still wait for Confirmed.
 EV_MIN = 0.03              # value of 3%+ at the price shown when the pick locks
 EV_MIN_PL = 0.06           # puck line needs 6%+ (Dec 9 2026: backtest +1.2% ROI at 6%, -2.8% at 3%; user chose 6%)
-EV_MIN_ML = 0.06           # moneyline needs 6%+ (Dec 10 2026, calibrated win chance, walk-forward 4 seasons: 3% -0.5% ROI, 5% +2.6%, 6% +2.5%; user chose 6%)
+EV_MIN_ML = 0.03           # moneyline: 3%+ on the market blend below (was 6% on our number alone, same day)
+# Market blend for moneyline picks (Dec 10 2026, user approved): P = BLEND_W x our calibrated chance + (1 - BLEND_W) x
+# DraftKings' no-vig chance. Decides ML picks only; the model never sees market prices. Walk-forward, 3,709 games:
+# blend log loss 0.6628 vs market 0.6639 vs ours 0.6646; ML picks at 3%+ +4.5% ROI, positive in all 4 seasons
+# (ours alone at 6%+: +2.5%, one losing season). ~7 ML plays a week; some nights none.
+BLEND_W = 0.5
 ML_MAX_FAV = -140          # no moneyline pick on a favorite priced worse than -140 (user's limit, Dec 9 2026)
 UNITS = 1.0
 REQUIRE_CONFIRMED = True   # both starting goalies must be Confirmed (except at the game's last run, see final_run)
@@ -212,7 +217,8 @@ def final_run(start_utc, now):
     return (start - pd.Timestamp(now)).total_seconds() <= RUN_EVERY_MIN * 60 or now.astimezone(MT).hour >= LAST_RUN_HOUR_MT
 
 KEEP = ['game_date', 'game_id', 'start_utc', 'away_abbrev', 'home_abbrev', 'pred_away', 'pred_home', 'p_home',
-        'model_ml_away', 'model_ml_home', 'book', 'ml_away', 'ml_home', 'mkt_home', 'ev_away', 'ev_home', 'exp_total',
+        'model_ml_away', 'model_ml_home', 'book', 'ml_away', 'ml_home', 'mkt_home', 'ev_away', 'ev_home',
+        'p_blend_home', 'ev_bl_home', 'ev_bl_away', 'exp_total',
         'total', 'over_odds', 'under_odds', 'p_over', 'ev_over', 'ev_under', 'away_goalie', 'away_goalie_status',
         'away_goalie_rating', 'home_goalie', 'home_goalie_status', 'home_goalie_rating', 'away_b2b', 'home_b2b',
         'away_lineup', 'home_lineup', 'model', 'run_utc',
@@ -281,8 +287,8 @@ def lock_picks(j, now):
                 'away_goalie': r['away_goalie'], 'home_goalie': r['home_goalie'], 'goalies_confirmed': confirmed,
                 'result': None, 'units_won': None, 'model_version': MODEL_VERSION}
         price = lambda v: v if v is not None and v == v else -110  # noqa: E731  (total prices default to -110)
-        ml = [o for o in (('away', r['away_abbrev'], r['ml_away'], 1 - r['p_home'], r['ev_away']),
-                          ('home', r['home_abbrev'], r['ml_home'], r['p_home'], r['ev_home']))
+        ml = [o for o in (('away', r['away_abbrev'], r['ml_away'], 1 - r['p_blend_home'], r['ev_bl_away']),
+                          ('home', r['home_abbrev'], r['ml_home'], r['p_blend_home'], r['ev_bl_home']))
               if o[2] is not None and o[2] == o[2] and float(o[2]) >= ML_MAX_FAV]
         pl, reg = [], []
         if r.get('pl_home') == r.get('pl_home') and r.get('pl_home') is not None:
@@ -453,6 +459,10 @@ def predict(day=None, update=None, save=False):
     j['model_ml_away'] = (1 - j['p_home']).map(american)
     j['ev_home'] = [ev(p, m) for p, m in zip(j['p_home'], j['ml_home'])]
     j['ev_away'] = [ev(1 - p, m) for p, m in zip(j['p_home'], j['ml_away'])]
+    # market blend: decides moneyline picks (see BLEND_W); our own number stays in p_home / ev_home / ev_away
+    j['p_blend_home'] = np.where(j['mkt_home'].notna(), BLEND_W * j['p_home'] + (1 - BLEND_W) * j['mkt_home'], j['p_home'])
+    j['ev_bl_home'] = [ev(p, m) for p, m in zip(j['p_blend_home'], j['ml_home'])]
+    j['ev_bl_away'] = [ev(1 - p, m) for p, m in zip(j['p_blend_home'], j['ml_away'])]
     # before the real regulation price: "Watching" the favorite's regulation line when the model already likes that
     # favorite on the moneyline (any price; the -140 cap doesn't apply here). No estimated value is shown.
     def _watch(r):

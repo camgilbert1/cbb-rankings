@@ -387,12 +387,16 @@ function nhlPicks(g) {
   return '';
 }
 // Bets on watch: the best side of each market with 3%+ value that hasn't locked as a beta pick yet
-const NHL_EV_MIN = 0.03, NHL_EV_MIN_PL = 0.06, NHL_EV_MIN_ML = 0.06, NHL_ML_MAX_FAV = -140;   // ML 6%+ since Dec 10 2026
+const NHL_EV_MIN = 0.03, NHL_EV_MIN_PL = 0.06, NHL_EV_MIN_ML = 0.03, NHL_ML_MAX_FAV = -140;   // ML: 3%+ on the market blend
+// Moneyline picks use a 50/50 blend of our win chance and the market's no-vig chance (NHLPredict BLEND_W, Dec 10 2026)
+const blendHome = g => has(g.p_blend_home) ? g.p_blend_home : has(g.mkt_home) ? (g.p_home + g.mkt_home) / 2 : g.p_home;
+const evAt = (p, m) => has(p) && has(m) ? p * (m > 0 ? m / 100 : 100 / -m) - (1 - p) : null;
 const goodTil = prob => { const w = (NHL_EV_MIN_ML + 1 - prob) / prob; return w >= 1 ? Math.ceil(100 * w) : -Math.floor(100 / w); };
 function nhlWatch(g) {
   const locked = new Set((g.picks || []).map(p => p.market)), a = g.away, h = g.home, out = [];
   const best = opts => opts.filter(o => has(o.ev) && has(o.price)).sort((x, y) => y.ev - x.ev)[0];
-  const ml = best([{ label: `${a.abbr} ML`, price: a.ml, ev: a.ev, prob: 1 - g.p_home }, { label: `${h.abbr} ML`, price: h.ml, ev: h.ev, prob: g.p_home }]
+  const bh = blendHome(g);
+  const ml = best([{ label: `${a.abbr} ML`, price: a.ml, ev: evAt(1 - bh, a.ml), prob: 1 - bh }, { label: `${h.abbr} ML`, price: h.ml, ev: evAt(bh, h.ml), prob: bh }]
     .filter(o => has(o.price) && o.price >= NHL_ML_MAX_FAV));
   if (!locked.has('ml') && ml && ml.ev >= NHL_EV_MIN_ML) out.push({ ...ml, til: goodTil(ml.prob) });
   if (has(g.total)) {
@@ -444,8 +448,9 @@ function n2Goalie(s) {
 function n2Chips(g) {
   const a = g.away, h = g.home, pl = g.pl || {}, rg = g.reg || {}, out = [];
   const add = (label, price, ev, min) => { if (has(ev) && has(price) && ev >= min) out.push({ label: `${label} ${odds(price)}`, ev }); };
-  if (has(a.ml) && a.ml >= NHL_ML_MAX_FAV) add(`${a.abbr} ML`, a.ml, a.ev, NHL_EV_MIN_ML);
-  if (has(h.ml) && h.ml >= NHL_ML_MAX_FAV) add(`${h.abbr} ML`, h.ml, h.ev, NHL_EV_MIN_ML);
+  const bh = blendHome(g);
+  if (has(a.ml) && a.ml >= NHL_ML_MAX_FAV) add(`${a.abbr} ML`, a.ml, evAt(1 - bh, a.ml), NHL_EV_MIN_ML);
+  if (has(h.ml) && h.ml >= NHL_ML_MAX_FAV) add(`${h.abbr} ML`, h.ml, evAt(bh, h.ml), NHL_EV_MIN_ML);
   if (has(g.total)) { add(`Over ${fmt(g.total)}`, g.over_odds ?? -110, g.ev_over, NHL_EV_MIN); add(`Under ${fmt(g.total)}`, g.under_odds ?? -110, g.ev_under, NHL_EV_MIN); }
   if (has(pl.pl_home)) { add(`${a.abbr} ${sgn(-pl.pl_home, 1)}`, pl.pl_odds_away, pl.ev_pl_away, NHL_EV_MIN_PL); add(`${h.abbr} ${sgn(pl.pl_home, 1)}`, pl.pl_odds_home, pl.ev_pl_home, NHL_EV_MIN_PL); }
   const fav = has(a.ml) && has(h.ml) && a.ml !== h.ml ? (h.ml < a.ml ? 'home' : 'away') : null;
@@ -457,7 +462,9 @@ function n2Chips(g) {
 }
 function n2Table(g) {
   const a = g.away, h = g.home, pl = g.pl || {}, rg = g.reg || {};
-  const rows = [[`${esc(a.abbr)} ML`, odds(a.ml), odds(a.model_ml), evCell(a.ev)], [`${esc(h.abbr)} ML`, odds(h.ml), odds(h.model_ml), evCell(h.ev)]];
+  const bh = blendHome(g);
+  const rows = [[`${esc(a.abbr)} ML <span class="mut small">blend ${odds(fairOdds(1 - bh))}</span>`, odds(a.ml), odds(a.model_ml), evCell(evAt(1 - bh, a.ml))],
+                [`${esc(h.abbr)} ML <span class="mut small">blend ${odds(fairOdds(bh))}</span>`, odds(h.ml), odds(h.model_ml), evCell(evAt(bh, h.ml))]];
   if (has(g.total)) {
     rows.push([`Over ${fmt(g.total)}`, odds(g.over_odds ?? -110), odds(fairOdds(g.p_over)), evCell(g.ev_over)]);
     rows.push([`Under ${fmt(g.total)}`, odds(g.under_odds ?? -110), odds(fairOdds(1 - g.p_over)), evCell(g.ev_under)]);
@@ -494,8 +501,8 @@ function nhlCard(g) {
         <div class="mut small num">total ${fmt(g.exp_total, 2)}</div></div>
       ${n2Team(h)}</div>
     <div class="n2-win"><div class="n2-bar"><span class="a${pA > pH ? ' fav' : ''}" style="width:${pA * 100}%"></span><span class="h${pH >= pA ? ' fav' : ''}"></span></div>
-      <div class="n2-odds"><div><b class="num">${pct(pA)}</b><span class="num">ours ${odds(a.model_ml)}</span><span class="num mut">mkt ${odds(a.ml)}</span></div>
-        <div class="r"><b class="num">${pct(pH)}</b><span class="num">ours ${odds(h.model_ml)}</span><span class="num mut">mkt ${odds(h.ml)}</span></div></div></div>
+      <div class="n2-odds"><div><b class="num">${pct(pA)}</b><span class="num">ours ${odds(a.model_ml)}</span><span class="num mut">mkt ${odds(a.ml)}</span><span class="num n2-blend">blend ${pct(1 - blendHome(g))}</span></div>
+        <div class="r"><b class="num">${pct(pH)}</b><span class="num">ours ${odds(h.model_ml)}</span><span class="num mut">mkt ${odds(h.ml)}</span><span class="num n2-blend">blend ${pct(blendHome(g))}</span></div></div></div>
     ${stLine}${n2Chips(g)}
     <div class="n2-lines">
       ${has(g.total) ? `<div><span class="k">O/U ${fmt(g.total)}</span><span>over <b class="num">${pct(g.p_over)}</b>${has(mOver) ? ` <span class="mut num">mkt ${pct(mOver)}</span>` : ''}</span></div>` : ''}
@@ -644,7 +651,7 @@ function renderNHLResults() {
       <td class="num">${sgn(p.ev * 100, 1)}%</td>
       <td>${p.result ? `<span class="res ${p.result}">${p.result}</span>` : '<span class="mut">Pending</span>'}</td>
       <td class="num ${p.result ? (p.units_won >= 0 ? 'pos' : 'neg') : 'mut'}">${p.result ? sgn(p.units_won, 2) + 'u' : '—'}</td></tr>`).join('')
-    || `<tr><td colspan="6" class="mut">No beta picks yet for this model. Picks lock once both goalies are confirmed (or at the last run before puck drop) and the model sees 3%+ value (6%+ on the moneyline and puck line).</td></tr>`;
+    || `<tr><td colspan="6" class="mut">No beta picks yet for this model. Picks lock once both goalies are confirmed (or at the last run before puck drop) and the model sees 3%+ value (moneyline: on the 50/50 blend with the market; puck line 6%+).</td></tr>`;
   $app.innerHTML = `
     <div class="page-head"><div><h1>NHL <em>results</em> <span class="tag beta">BETA</span></h1>
       <div class="sub">Beta picks${S.nhl.model_version ? ` from model ${esc(S.nhl.model_version)}` : ''} · 1 unit each · not official picks</div></div></div>

@@ -135,11 +135,11 @@ def build(out_dir, bust=False):
 
         def side(s):
             return {'abbr': r[f'{s}_abbrev'], 'name': NAMES.get(r[f'{s}_abbrev'], r[f'{s}_abbrev']), 'logo': _logo(r[f'{s}_abbrev']),
-                    'pred': r[f'pred_{s}'], 'ml': r[f'ml_{s}'], 'model_ml': r[f'model_ml_{s}'], 'ev': r[f'ev_{s}'],
+                    'pred': r[f'pred_{s}'], 'ml': r[f'ml_{s}'], 'model_ml': r[f'model_ml_{s}'], 'ev': r[f'ev_{s}'], 'ev_bl': r.get(f'ev_bl_{s}'),
                     'b2b': bool(r[f'{s}_b2b']), 'lineup': r[f'{s}_lineup'],
                     'goalie': {'name': r[f'{s}_goalie'], 'status': r[f'{s}_goalie_status'], 'rating': r[f'{s}_goalie_rating']}}
         g = {'id': r['game_id'], 'date': r['game_date'], 'time': r['start_utc'], 'away': side('away'), 'home': side('home'),
-             'p_home': r['p_home'], 'book': r['book'], 'mkt_home': r['mkt_home'], 'exp_total': r['exp_total'], 'total': r['total'],
+             'p_home': r['p_home'], 'p_blend_home': r.get('p_blend_home'), 'book': r['book'], 'mkt_home': r['mkt_home'], 'exp_total': r['exp_total'], 'total': r['total'],
              'over_odds': r['over_odds'], 'under_odds': r['under_odds'], 'p_over': r['p_over'], 'ev_over': r['ev_over'],
              'ev_under': r['ev_under'], 'model': r['model'], 'run_utc': r['run_utc'],
              'pl': {k: r.get(k) for k in ('pl_home', 'pl_odds_home', 'pl_odds_away', 'p_pl_home', 'ev_pl_home', 'ev_pl_away')},

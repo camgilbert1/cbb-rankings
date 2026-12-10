@@ -277,3 +277,6 @@ button.ph2:focus-visible, button.ptile:focus-visible, .mrow:focus-visible { outl
 tr.flash td { animation: trflash 2.4s ease-out; }
 @keyframes trflash { 0%, 40% { background: rgba(255,228,92,.25); } 100% { background: transparent; } }
 tr[id^="prop-"] { scroll-margin-top: 150px; }
+
+/* NHL card: market-blend win chance under ours / mkt */
+.n2-odds .n2-blend { color: var(--violet); font-weight: 400; }
