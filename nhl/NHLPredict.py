@@ -195,6 +195,7 @@ UPDATED = os.path.join(R.ROOT, 'updated.json')                 # ET date of the 
 # Dec 8), so earlier runs still wait for Confirmed.
 EV_MIN = 0.03              # value of 3%+ at the price shown when the pick locks
 EV_MIN_PL = 0.06           # puck line needs 6%+ (Dec 9 2026: backtest +1.2% ROI at 6%, -2.8% at 3%; user chose 6%)
+EV_MIN_ML = 0.06           # moneyline needs 6%+ (Dec 10 2026, calibrated win chance, walk-forward 4 seasons: 3% -0.5% ROI, 5% +2.6%, 6% +2.5%; user chose 6%)
 ML_MAX_FAV = -140          # no moneyline pick on a favorite priced worse than -140 (user's limit, Dec 9 2026)
 UNITS = 1.0
 REQUIRE_CONFIRMED = True   # both starting goalies must be Confirmed (except at the game's last run, see final_run)
@@ -301,7 +302,7 @@ def lock_picks(j, now):
             if not opts:
                 continue
             side, label, pr, prob, value = max(opts, key=lambda o: o[4])
-            bar = EV_MIN_PL if market == 'pl' else EV_MIN
+            bar = EV_MIN_PL if market == 'pl' else EV_MIN_ML if market == 'ml' else EV_MIN
             if value >= bar:
                 til = good_til(float(prob), bar) if market in ('ml', 'pl', 'reg') else None
                 if market == 'ml' and til is not None and til < ML_MAX_FAV:

@@ -387,14 +387,14 @@ function nhlPicks(g) {
   return '';
 }
 // Bets on watch: the best side of each market with 3%+ value that hasn't locked as a beta pick yet
-const NHL_EV_MIN = 0.03, NHL_EV_MIN_PL = 0.06, NHL_ML_MAX_FAV = -140;
-const goodTil = prob => { const w = (NHL_EV_MIN + 1 - prob) / prob; return w >= 1 ? Math.ceil(100 * w) : -Math.floor(100 / w); };
+const NHL_EV_MIN = 0.03, NHL_EV_MIN_PL = 0.06, NHL_EV_MIN_ML = 0.06, NHL_ML_MAX_FAV = -140;   // ML 6%+ since Dec 10 2026
+const goodTil = prob => { const w = (NHL_EV_MIN_ML + 1 - prob) / prob; return w >= 1 ? Math.ceil(100 * w) : -Math.floor(100 / w); };
 function nhlWatch(g) {
   const locked = new Set((g.picks || []).map(p => p.market)), a = g.away, h = g.home, out = [];
   const best = opts => opts.filter(o => has(o.ev) && has(o.price)).sort((x, y) => y.ev - x.ev)[0];
   const ml = best([{ label: `${a.abbr} ML`, price: a.ml, ev: a.ev, prob: 1 - g.p_home }, { label: `${h.abbr} ML`, price: h.ml, ev: h.ev, prob: g.p_home }]
     .filter(o => has(o.price) && o.price >= NHL_ML_MAX_FAV));
-  if (!locked.has('ml') && ml && ml.ev >= NHL_EV_MIN) out.push({ ...ml, til: goodTil(ml.prob) });
+  if (!locked.has('ml') && ml && ml.ev >= NHL_EV_MIN_ML) out.push({ ...ml, til: goodTil(ml.prob) });
   if (has(g.total)) {
     const tot = best([{ label: `Over ${fmt(g.total)}`, price: g.over_odds ?? -110, ev: g.ev_over }, { label: `Under ${fmt(g.total)}`, price: g.under_odds ?? -110, ev: g.ev_under }]);
     if (!locked.has('total') && tot && tot.ev >= NHL_EV_MIN) out.push(tot);
@@ -444,8 +444,8 @@ function n2Goalie(s) {
 function n2Chips(g) {
   const a = g.away, h = g.home, pl = g.pl || {}, rg = g.reg || {}, out = [];
   const add = (label, price, ev, min) => { if (has(ev) && has(price) && ev >= min) out.push({ label: `${label} ${odds(price)}`, ev }); };
-  if (has(a.ml) && a.ml >= NHL_ML_MAX_FAV) add(`${a.abbr} ML`, a.ml, a.ev, NHL_EV_MIN);
-  if (has(h.ml) && h.ml >= NHL_ML_MAX_FAV) add(`${h.abbr} ML`, h.ml, h.ev, NHL_EV_MIN);
+  if (has(a.ml) && a.ml >= NHL_ML_MAX_FAV) add(`${a.abbr} ML`, a.ml, a.ev, NHL_EV_MIN_ML);
+  if (has(h.ml) && h.ml >= NHL_ML_MAX_FAV) add(`${h.abbr} ML`, h.ml, h.ev, NHL_EV_MIN_ML);
   if (has(g.total)) { add(`Over ${fmt(g.total)}`, g.over_odds ?? -110, g.ev_over, NHL_EV_MIN); add(`Under ${fmt(g.total)}`, g.under_odds ?? -110, g.ev_under, NHL_EV_MIN); }
   if (has(pl.pl_home)) { add(`${a.abbr} ${sgn(-pl.pl_home, 1)}`, pl.pl_odds_away, pl.ev_pl_away, NHL_EV_MIN_PL); add(`${h.abbr} ${sgn(pl.pl_home, 1)}`, pl.pl_odds_home, pl.ev_pl_home, NHL_EV_MIN_PL); }
   const fav = has(a.ml) && has(h.ml) && a.ml !== h.ml ? (h.ml < a.ml ? 'home' : 'away') : null;
@@ -644,7 +644,7 @@ function renderNHLResults() {
       <td class="num">${sgn(p.ev * 100, 1)}%</td>
       <td>${p.result ? `<span class="res ${p.result}">${p.result}</span>` : '<span class="mut">Pending</span>'}</td>
       <td class="num ${p.result ? (p.units_won >= 0 ? 'pos' : 'neg') : 'mut'}">${p.result ? sgn(p.units_won, 2) + 'u' : '—'}</td></tr>`).join('')
-    || `<tr><td colspan="6" class="mut">No beta picks yet for this model. Picks lock once both goalies are confirmed (or at the last run before puck drop) and the model sees 3%+ value (6%+ on the puck line).</td></tr>`;
+    || `<tr><td colspan="6" class="mut">No beta picks yet for this model. Picks lock once both goalies are confirmed (or at the last run before puck drop) and the model sees 3%+ value (6%+ on the moneyline and puck line).</td></tr>`;
   $app.innerHTML = `
     <div class="page-head"><div><h1>NHL <em>results</em> <span class="tag beta">BETA</span></h1>
       <div class="sub">Beta picks${S.nhl.model_version ? ` from model ${esc(S.nhl.model_version)}` : ''} · 1 unit each · not official picks</div></div></div>
