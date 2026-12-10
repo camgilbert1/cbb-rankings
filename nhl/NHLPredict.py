@@ -91,7 +91,13 @@ def fit_models(d):
     Over/under (Dec 8 2026): P(over) = logistic(a + b x (our total - the line)), learned from out-of-sample
     predictions (each season predicted by a model trained only on earlier seasons) against ESPN's historical lines.
     The old way (our total plus last season's misses) was about 2.5-3x too confident: worse than a coin flip on
-    over/under log loss (0.698 vs 0.693). This one scored 0.692 in the honest backtest."""
+    over/under log loss (0.698 vs 0.693). This one scored 0.692 in the honest backtest.
+
+    Win calibration (Dec 10 2026): P(home win) = logistic(a + b x logit(Poisson win chance)), learned from the same
+    out-of-sample predictions vs results. The plain Poisson win chance was ~20% too close to 50/50 in all four
+    test seasons (favourites: model 57.4%, actual 59.5%), which made most moneyline value plays underdogs (88%).
+    Walk-forward (refit monthly): log loss 0.6644 -> 0.6640, better in 3 of 4 seasons (2025-26 worse), favourites
+    59.1%, dog share 77%. Moneyline only: puck line / regulation come from NHLRegulation, totals from the O/U fit."""
     from sklearn.linear_model import LogisticRegression, PoissonRegressor
     done = d[d['gf'].notna() & (d['season'] > 20212022)]
     model = PoissonRegressor(alpha=1e-6, max_iter=2000).fit(done[R.MODEL], done['gf'])
@@ -104,9 +110,14 @@ def fit_models(d):
         te = te.assign(lam=m.predict(te[R.MODEL]))
         h, a = te[te['home'] == 1].set_index('game_id'), te[te['home'] == 0].set_index('game_id')
         j = h[['lam']].join(a[['lam']], rsuffix='_a', how='inner')
-        _, tie = _probs(j['lam'], j['lam_a'])
-        parts.append(j.assign(tie=tie))
+        win, tie = _probs(j['lam'], j['lam_a'])
+        parts.append(j.assign(win=win, tie=tie))
     oos = pd.concat(parts)
+    wc = oos.join(games[['home_score', 'away_score']], how='inner').dropna(subset=['home_score', 'away_score'])
+    x = np.log(wc['win'] / (1 - wc['win'])).values[:, None]
+    lw = LogisticRegression(C=1e6).fit(x, (wc['home_score'] > wc['away_score']).astype(int))
+    wcal = (float(lw.intercept_[0]), float(lw.coef_[0][0]))
+    print(f'Win calibration: {len(wc)} games, P(home) = logistic({wcal[0]:+.3f} + {wcal[1]:.3f} x logit(Poisson win chance))')
     so_per_tie = (games['last_period_type'] == 'SO').mean() / oos['tie'].mean()
     oos['model_total'] = oos['lam'] + oos['lam_a'] + oos['tie'] * so_per_tie
     oos = oos.join(lines, how='inner').join(games[['home_score', 'away_score']], how='inner').dropna(subset=['total'])
@@ -115,7 +126,13 @@ def fit_models(d):
     lr = LogisticRegression(C=1e6).fit((oos['model_total'] - oos['total']).values[:, None], (oos['actual'] > oos['total']).astype(int))
     ou = (float(lr.intercept_[0]), float(lr.coef_[0][0]))
     print(f'Over/under calibration: {len(oos)} games, P(over) = logistic({ou[0]:+.3f} {ou[1]:+.3f} x (our total - line))')
-    return model, ou, so_per_tie
+    return model, ou, so_per_tie, wcal
+
+
+def calibrate_win(p, wcal):
+    """Poisson win chance -> calibrated win chance (fit_models' win calibration)."""
+    p = np.clip(np.asarray(p, dtype=float), 1e-6, 1 - 1e-6)
+    return 1 / (1 + np.exp(-(wcal[0] + wcal[1] * np.log(p / (1 - p)))))
 
 
 def espn_lines(day):
@@ -380,7 +397,7 @@ def predict(day=None, update=None, save=False):
     lf = LU.upcoming_features(up, out_ids)
     rows = LU.attach(rows, lf)
     removed = lf.groupby('team_id')['n_dressed'].first()
-    model, ou, so_per_tie = fit_models(d)
+    model, ou, so_per_tie, wcal = fit_models(d)
     if save and (update or not os.path.exists(NPW.POWER)):    # power ratings page: once a day (NHLPower)
         try:
             NPW.build(model, out_ids)
@@ -391,7 +408,8 @@ def predict(day=None, update=None, save=False):
     j = up.set_index('game_id').join(h[['lam', 'b2b']]).join(a[['lam', 'b2b']], rsuffix='_a')
     j = j.join(h[['rel_v_prod']]).join(a[['rel_v_prod']], rsuffix='_a')
     j = j.dropna(subset=['lam', 'lam_a'])
-    j['p_home'], tie = _probs(j['lam'], j['lam_a'])
+    j['p_home_raw'], tie = _probs(j['lam'], j['lam_a'])
+    j['p_home'] = calibrate_win(j['p_home_raw'], wcal)        # win calibration (moneyline); see fit_models
     j['exp_total'] = j['lam'] + j['lam_a'] + tie * so_per_tie
     gs = st.set_index('team')
     for side, col in (('home', 'home_abbrev'), ('away', 'away_abbrev')):
