@@ -264,7 +264,12 @@ function route() {
   let sport = parts[0] || 'home';
   if (routes[sport]) { parts.unshift('cbb'); sport = 'cbb'; }
   document.querySelectorAll('#sports a').forEach(a => a.classList.toggle('active', a.dataset.sport === sport));
-  document.getElementById('tabs').hidden = sport !== 'cbb';
+  const SUB = { cbb: [['picks', 'Games', '#/cbb/picks'], ['h1', '1H', '#/cbb/h1'], ['results', 'Results', '#/cbb/results'], ['ratings', 'Team Ratings', '#/cbb/ratings']],
+                nhl: [['games', 'Games', '#/nhl'], ['props', 'Props', '#/nhl/props'], ['power', 'Power', '#/nhl/power'], ['results', 'Results', '#/nhl/results']] };
+  const tabsEl = document.getElementById('tabs'), upd = document.getElementById('updated');
+  tabsEl.innerHTML = (SUB[sport] || []).map(([k, l, h]) => `<a href="${h}" data-route="${k}">${l}</a>`).join('');
+  tabsEl.appendChild(upd);
+  tabsEl.hidden = !SUB[sport];
   document.getElementById('footer').hidden = sport !== 'cbb';
   // Brand by page: Home = Bet Penguin, CBB = Hoop Penguin, NHL = Puck Penguin (hockey penguin logo)
   const nhl = sport === 'nhl', home = !['cbb', 'nhl', 'nfl'].includes(sport), brand = document.querySelector('.brand');
@@ -279,10 +284,17 @@ function route() {
     const tab = name === 'team' ? 'ratings' : (name === 'scorecard' || name === 'models') ? 'results' : name;
     document.querySelectorAll('#tabs a').forEach(a => a.classList.toggle('active', a.dataset.route === tab));
     (routes[name] || renderPicks)(arg);
-  } else if (sport === 'nhl') (parts[1] === 'results' ? renderNHLResults : parts[1] === 'power' ? renderNHLPower : parts[1] === 'props' ? renderNHLProps : renderNHL)();
-  else if (sport === 'nfl') renderSoon(sport);
+  } else if (sport === 'nhl') {
+    const v = ['results', 'power', 'props'].includes(parts[1]) ? parts[1] : 'games';
+    document.querySelectorAll('#tabs a').forEach(a => a.classList.toggle('active', a.dataset.route === v));
+    ({ results: renderNHLResults, power: renderNHLPower, props: renderNHLProps }[v] || renderNHL)();
+  } else if (sport === 'nfl') renderSoon(sport);
   else renderHome();
-  window.scrollTo(0, 0);
+  injectPicks(sport, parts[1] || (sport === 'cbb' ? 'picks' : 'games'));
+  const tgt = S.ui.scrollTo && document.getElementById(S.ui.scrollTo);
+  S.ui.scrollTo = null;
+  if (tgt) { tgt.scrollIntoView({ block: 'start' }); tgt.classList.remove('flash'); void tgt.offsetWidth; tgt.classList.add('flash'); }
+  else window.scrollTo(0, 0);
 }
 
 
@@ -323,7 +335,7 @@ function setSportDots() {
     a.title = live[k] ? 'Picks today' : (SPORTS[k] && SPORTS[k].status) || '';
   });
 }
-function renderHome() {
+function renderHomeOld() {   // replaced by the redesign's renderHome below
   const today = S.games.filter(g => g.date === S.meta.today);
   const nAts = today.filter(g => betOf(g, OFFICIAL)).length, nOu = today.filter(g => betOf(g, OFFICIAL, 'ou')).length;
   const nH1 = today.filter(g => h1Pick(g)).length;
@@ -471,7 +483,10 @@ function nhlCard(g) {
     .map(s => `<b>${esc(s.abbr)}</b> lineup ${s.lineup > 0 ? 'stronger' : 'weaker'} than its recent games <span class="num mut">(${sgn(s.lineup, 2)})</span>`).join(' · ');
   const status = g.picks && g.picks.length ? '<span class="n2-st pick">Beta pick</span>' : watch.length ? '<span class="n2-st watch">Watching</span>' : '';
   const ca = NHL_COLORS[a.abbr] || '#3a4a5c', ch = NHL_COLORS[h.abbr] || '#3a4a5c';
-  return `<div class="card nhl-card n2" style="--ca:${esc(ca)};--ch:${esc(ch)}">
+  const locked = g.picks && g.picks.length, conf = [a, h].every(s => s.goalie && s.goalie.status === 'Confirmed');
+  const stLine = locked ? `<div class="n2-chips-h lk">Beta pick · locked ${esc(nhlTime(g.locked))}</div>`
+    : watch.length ? `<div class="n2-chips-h">Watching · ${conf ? 'locks next run if it holds' : 'locks when both goalies are confirmed'}</div>` : '';
+  return `<div class="card nhl-card n2 ${locked ? 'picked' : watch.length ? 'watching' : ''}" id="nhl-${g.id}" style="--ca:${esc(ca)};--ch:${esc(ch)}">
     <div class="card-top"><span>${esc(etTime(g.time))}</span>${status}</div>
     <div class="n2-hero">${n2Team(a)}
       <div class="n2-score"><div class="mut small">Projected score</div>
@@ -481,14 +496,14 @@ function nhlCard(g) {
     <div class="n2-win"><div class="n2-bar"><span class="a${pA > pH ? ' fav' : ''}" style="width:${pA * 100}%"></span><span class="h${pH >= pA ? ' fav' : ''}"></span></div>
       <div class="n2-odds"><div><b class="num">${pct(pA)}</b><span class="num">ours ${odds(a.model_ml)}</span><span class="num mut">mkt ${odds(a.ml)}</span></div>
         <div class="r"><b class="num">${pct(pH)}</b><span class="num">ours ${odds(h.model_ml)}</span><span class="num mut">mkt ${odds(h.ml)}</span></div></div></div>
-    ${n2Chips(g)}
+    ${stLine}${n2Chips(g)}
     <div class="n2-lines">
       ${has(g.total) ? `<div><span class="k">O/U ${fmt(g.total)}</span><span>over <b class="num">${pct(g.p_over)}</b>${has(mOver) ? ` <span class="mut num">mkt ${pct(mOver)}</span>` : ''}</span></div>` : ''}
       ${has(rg.p_reg_home) ? `<div><span class="k">60 min</span><span class="num">${esc(a.abbr)} <b>${pct(rg.p_reg_away)}</b> · OT <b>${pct(rg.p_reg_draw)}</b> · ${esc(h.abbr)} <b>${pct(rg.p_reg_home)}</b></span></div>` : ''}
     </div>
     <div class="n2-goalies">${n2Goalie(a)}${n2Goalie(h)}</div>
     ${lineup ? `<div class="n2-lineup">${lineup}</div>` : ''}
-    ${nhlPicks(g)}${nhlWatchBox(g, watch)}${n2Table(g)}</div>`;
+    ${nhlPicks(g)}${n2Table(g)}</div>`;
 }
 function renderNHL() {
   const dates = nhlDates();
@@ -499,19 +514,17 @@ function renderNHL() {
   const conf = gs.reduce((n, g) => n + [g.away, g.home].filter(s => s.goalie && s.goalie.status === 'Confirmed').length, 0);
   const run = S.nhl.last_run ? new Date(S.nhl.last_run).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' ET' : '—';
   $app.innerHTML = `
-    <div class="page-head"><div><h1>🏒 NHL <span class="tag beta">BETA</span></h1>
+    <div class="page-head"><div><h1>NHL <em>games</em> <span class="tag beta">BETA</span></h1>
       <div class="sub">${niceDate(day, { weekday: 'long', month: 'long', day: 'numeric' })} · ${gs.length} games · ${conf} of ${gs.length * 2} goalies confirmed · model run ${run}</div></div></div>
     ${nhlViews('games')}
     <div class="controls">${dates.slice(0, 3).map(d => `<button class="chip${d === day ? ' on' : ''}" data-day="${d}">${esc(niceDate(d))}</button>`).join('')}</div>
-    ${S.nhl.record ? `<div class="nhl-record">Beta picks${S.nhl.model_version ? ` <span class="mut">(model ${esc(S.nhl.model_version)})</span>` : ''}: ${nhlRec(S.nhl.record.all)} <span class="mut">· ML ${nhlRec(S.nhl.record.ml)} · Totals ${nhlRec(S.nhl.record.total)}${S.nhl.record.pl ? ` · Puck line ${nhlRec(S.nhl.record.pl)}` : ''}${S.nhl.record.reg ? ` · Regulation ${nhlRec(S.nhl.record.reg)}` : ''}</span></div>` : ''}
-    <div class="nhl-note mut">No official picks yet: beta picks lock once both goalies are confirmed and the model sees 3%+ value, and are tracked to see if they hold up. <b>Model</b> = our fair odds (no sportsbook cut). <b>Value</b> = expected return per 1 unit at the listed price if our odds are right.
-      Goalies marked <i>Expected</i> can change; the model is re-run as starters are confirmed.</div>
+    ${nhlScoreboard('games')}
+    <div class="nhl-note mut"><b>Model</b> = our fair odds. <b>Value</b> = expected return per unit at the listed price. Plays lock once both goalies are confirmed.</div>
     <div class="cards">${gs.map(nhlCard).join('')}</div>`;
   $app.querySelectorAll('[data-day]').forEach(b => b.onclick = () => { ui.day = b.dataset.day; renderNHL(); });
 }
 // Games / Results / Power / Props switch at the top of the NHL page
-const nhlViews = v => `<div class="controls nhl-views">${[['games', 'Games', '#/nhl'], ['results', 'Results', '#/nhl/results'], ['power', 'Power', '#/nhl/power'], ['props', 'Props', '#/nhl/props']]
-  .map(([k, l, h]) => `<a class="chip${v === k ? ' on' : ''}" href="${h}">${l}</a>`).join('')}</div>`;
+const nhlViews = v => '';   // redesign: Games / Props / Power / Results live in the sub tabs
 // Power ratings (NHLPower.py): team strength vs a league-average team from the game model, with this-season results beside it
 const NHL_EAST = new Set(['BOS', 'BUF', 'DET', 'FLA', 'MTL', 'OTT', 'TBL', 'TOR', 'CAR', 'CBJ', 'NJD', 'NYI', 'NYR', 'PHI', 'PIT', 'WSH']);
 const PR_COLS = [['rating', 'Rating'], ['gd', 'Goal diff'], ['gf', 'GF'], ['ga', 'GA'], ['pts', 'Pts']];
@@ -538,10 +551,10 @@ function powerTable(list, ui) {
 
 function renderNHLPower() {
   const P = S.nhl && S.nhl.power;
-  if (!P || !P.length) { $app.innerHTML = `<div class="page-head"><div><h1>🏒 NHL <span class="tag beta">BETA</span></h1></div></div>${nhlViews('power')}<div class="empty">Power ratings are built at the first NHL run of the day.</div>`; return; }
+  if (!P || !P.length) { $app.innerHTML = `<div class="page-head"><div><h1>NHL <em>power</em> <span class="tag beta">BETA</span></h1></div></div>${nhlViews('power')}<div class="empty">Power ratings are built at the first NHL run of the day.</div>`; return; }
   const list = P.map(t => ({ ...t, nick: nick(t.name), luck: has(t.gd) && has(t.xgd) ? t.gd - t.xgd : 0 }));
   const ui = S.ui.nhlPower = S.ui.nhlPower || { conf: 'all', sort: 'rating' };
-  $app.innerHTML = `<div class="page-head"><div><h1>🏒 NHL <span class="tag beta">BETA</span></h1>
+  $app.innerHTML = `<div class="page-head"><div><h1>NHL <em>power</em> <span class="tag beta">BETA</span></h1>
       <div class="sub">Power ratings · through ${esc(niceDate(P[0].as_of, { month: 'short', day: 'numeric' }))}</div></div></div>
     ${nhlViews('power')}
     <p class="pr-intro mut">Expected goal difference per game vs an average team. <b>Goal diff</b> is the actual result.</p>
@@ -559,7 +572,7 @@ function propRow(p, evMin, logos) {
   const play = !has(p.exp_sog) ? '<span class="mut small">not projected</span>'
     : hot ? `<span class="pp-side on">${side === 'over' ? 'O' : 'U'} ${fmt(p.line, 1)} <span class="num">${odds(price)}</span></span><span class="num ${ev >= 0 ? 'pos' : 'neg'}">${sgn(ev * 100, 1)}%</span>${p.locked ? '<span class="pp-lock">Locked</span>' : ''}`
     : '<span class="mut small">No edge</span>';
-  return `<tr class="${hot ? 'hot' : ''}">
+  return `<tr class="${hot ? 'hot' : ''}" id="prop-${p.game_id}-${T_(p.player)}">
     <td><div class="pp-pl">${logos[p.team] ? `<img class="logo" src="${esc(logos[p.team])}" alt="">` : ''}<div><b>${esc(p.player)}</b><span class="mut small">${esc(p.team || '')}${p.pos ? ' · ' + esc(p.pos) : ''}${has(p.exp_toi) ? ` · ${Math.round(p.exp_toi)} min` : ''}</span></div></div></td>
     <td class="num pp-line">${fmt(p.line, 1)}</td>
     <td class="num pp-proj">${has(p.exp_sog) ? fmt(p.exp_sog, 1) : '—'}</td>
@@ -583,9 +596,9 @@ function propsResults(P) {
 }
 function renderNHLProps() {
   const P = S.nhl && S.nhl.props;
-  const head = sub => `<div class="page-head"><div><h1>🏒 NHL <span class="tag beta">BETA</span></h1>${sub ? `<div class="sub">${sub}</div>` : ''}</div></div>${nhlViews('props')}`;
+  const head = sub => `<div class="page-head"><div><h1>NHL <em>props</em> <span class="tag beta">BETA</span></h1>${sub ? `<div class="sub">${sub}</div>` : ''}</div></div>${nhlViews('props')}${nhlScoreboard('props')}`;
   if (!P) { $app.innerHTML = `${head('')}<div class="empty">Props are built at the next NHL run.</div>`; return; }
-  const ui = S.ui.nhlProps = S.ui.nhlProps || { view: 'value' };
+  const ui = S.ui.nhlProps = S.ui.nhlProps || { view: 'all' };   // redesign: value plays are in Picks above
   const L = P.slate || [], logos = P.logos || {}, evMin = P.ev_min ?? 0.06;
   const isVal = p => p.locked || Math.max(p.ev_over ?? -1, p.ev_under ?? -1) >= evMin;
   const nVal = L.filter(isVal).length, r = P.record;
@@ -633,7 +646,7 @@ function renderNHLResults() {
       <td class="num ${p.result ? (p.units_won >= 0 ? 'pos' : 'neg') : 'mut'}">${p.result ? sgn(p.units_won, 2) + 'u' : '—'}</td></tr>`).join('')
     || `<tr><td colspan="6" class="mut">No beta picks yet for this model. Picks lock once both goalies are confirmed (or at the last run before puck drop) and the model sees 3%+ value (6%+ on the puck line).</td></tr>`;
   $app.innerHTML = `
-    <div class="page-head"><div><h1>🏒 NHL Results <span class="tag beta">BETA</span></h1>
+    <div class="page-head"><div><h1>NHL <em>results</em> <span class="tag beta">BETA</span></h1>
       <div class="sub">Beta picks${S.nhl.model_version ? ` from model ${esc(S.nhl.model_version)}` : ''} · 1 unit each · not official picks</div></div></div>
     ${nhlViews('results')}
     <div class="strip">${tile('All beta picks', H)}${tile('Moneyline', H.filter(p => p.market === 'ml'))}${tile('Totals', H.filter(p => p.market === 'total'))}${tile('Puck line', H.filter(p => p.market === 'pl'))}${tile('Regulation', H.filter(p => p.market === 'reg'))}</div>
@@ -1439,8 +1452,220 @@ function renderResults() {
   const sel = document.getElementById('rdate'); if (sel) sel.onchange = e => { ui.date = e.target.value; renderResults(); };
 }
 
+
+/* ================= REDESIGN (Dec 2026): Picks sections, Home board, games of the night, ticker =================
+   Picks = real bets only: CBB official picks (ATS, O/U, 1H) and NHL beta picks / props that have LOCKED.
+   NHL plays that are still waiting on goalies stay on their game cards as "Watching". */
+const pctS = p => Math.round(p * 100) + '%';
+const nhlDay = () => nhlDates()[0];
+const cbbToday = () => S.games.filter(g => g.date === S.meta.today);
+const sideOf = (g, s) => g[s] || {};
+function cbbPlays(mk, day = S.meta.today) {
+  return S.games.filter(g => g.date === day).map(g => {
+    const go = { hash: mk === 'h1' ? '#/cbb/h1' : '#/cbb/picks', id: cardId(g) };
+    const game = `${shortName(g.away)} @ ${shortName(g.home)}`, time = etTime(g.time).replace(' ET', '');
+    if (mk === 'h1') {
+      const p = h1Pick(g); if (!p) return null;
+      return { go, logo: g.home.logo, pick: `${p.over ? 'Over' : 'Under'} ${fmt(p.line)} · 1H`, price: -110, game, time,
+        note: `${p.src} line · ${fmt(p.edge)} pts`, edge: pctS(p.prob), small: 'model', status: p.result || 'pick', w: p.prob };
+    }
+    const b = betOf(g, OFFICIAL, mk); if (!b) return null;
+    const r = betResult(g, OFFICIAL, mk), t = mk === 'ats' ? sideOf(g, b.side) : g.home;
+    return { go, logo: t.logo, pick: b.label.replace(t.name || '§', shortName(t)), price: -110, game, time,
+      note: `edge ${fmt(b.edge)}${mk === 'ou' ? ' pts' : ''}`, edge: pctS(b.prob), small: mk === 'ats' ? 'to cover' : 'model', status: r || 'pick', w: b.prob };
+  }).filter(Boolean).sort((x, y) => y.w - x.w);
+}
+function nhlPlaysLocked(day = nhlDay()) {
+  if (!S.nhl) return [];
+  return S.nhl.games.filter(g => g.date === day).flatMap(g => (g.picks || []).map(p => {
+    const t = p.side === 'home' ? g.home : p.side === 'away' ? g.away : g.home;
+    return { go: { hash: '#/nhl', id: `nhl-${g.id}` }, logo: t.logo, color: NHL_COLORS[t.abbr], pick: p.label, price: p.price, game: `${g.away.abbr} @ ${g.home.abbr}`,
+      time: nhlTime(g.time).replace(' ET', ''), note: (NHL_MKT[p.market] || p.market).toLowerCase(), edge: sgn(p.ev * 100) + '%', small: 'value', status: p.result || 'locked', w: p.ev };
+  })).sort((x, y) => y.w - x.w);
+}
+function propPlays() {
+  const P = S.nhl && S.nhl.props; if (!P) return [];
+  const day = nhlDay(), gid = {};
+  (P.slate || []).forEach(r => { gid[r.player + '|' + r.team] = r.game_id; });
+  return (P.history || []).filter(p => p.game_date === day).map(p => ({
+    go: { hash: '#/nhl/props', id: `prop-${gid[p.player + '|' + p.team]}-${T_(p.player)}` }, logo: (P.logos || {})[p.team], color: NHL_COLORS[p.team],
+    pick: `${p.player} ${p.side === 'over' ? 'Over' : 'Under'} ${fmt(p.line)}`, price: p.price, game: `${p.away_abbrev} @ ${p.home_abbrev}`, time: '',
+    note: `shots · proj ${fmt(p.exp_sog)}`, edge: sgn(p.ev * 100) + '%', small: 'value', status: p.result === 'V' ? 'P' : p.result || 'locked', w: p.ev }))
+    .sort((x, y) => y.w - x.w);
+}
+const ST_LABEL = { pick: 'Pick', locked: 'Locked', W: 'Won', L: 'Lost', P: 'Push' };
+const playCard = (p, i) => `<div class="bb" data-play="${i}" style="--c:${esc(p.color || '#ff9f3a')}">${p.logo ? `<img src="${esc(p.logo)}" alt="">` : '<span></span>'}
+  <div style="min-width:0"><div class="t">${esc(p.pick)}</div><div class="s"><b>${odds(p.price)}</b> · ${esc(p.game)}${p.time ? ' · ' + esc(p.time) : ''} · ${esc(p.note)}</div></div>
+  <div class="r"><div class="e">${esc(p.edge)}<small>${esc(p.small)}</small></div><span class="st ${p.status}">${ST_LABEL[p.status] || p.status}</span></div></div>`;
+const miniCard = (p, i) => `<button type="button" class="mrow" data-play="${i}" style="--c:${esc(p.color || '#ff9f3a')}">${p.logo ? `<img src="${esc(p.logo)}" alt="">` : '<span></span>'}
+  <span class="mp">${esc(p.pick)}</span><span class="mo">${odds(p.price)}</span><span class="me ${p.status}">${p.status === 'W' || p.status === 'L' || p.status === 'P' ? ST_LABEL[p.status] : esc(p.edge)}</span></button>`;
+let PLAYS = [];
+function picksGroups(sport, sub) {
+  const G = [];
+  const add = (sp, title, plays, empty) => { if (plays.length || empty) G.push({ sp, title, plays, empty }); };
+  const dP = sport === 'cbb' && S.ui.picks ? S.ui.picks.date : S.meta.today, dH = sport === 'cbb' && S.ui.h1 ? S.ui.h1.date : S.meta.today;
+  const dN = sport === 'nhl' && S.ui.nhl && S.ui.nhl.day ? S.ui.nhl.day : nhlDay();
+  if (sport === 'home' || (sport === 'cbb' && sub === 'picks')) { add('Hoops', 'Spread', cbbPlays('ats', dP)); add('Hoops', 'Totals', cbbPlays('ou', dP)); }
+  if (sport === 'home' || (sport === 'cbb' && sub === 'h1')) add('Hoops', '1H', cbbPlays('h1', dH));
+  if (sport === 'home' || (sport === 'nhl' && sub === 'games')) {
+    const n = nhlToday().filter(g => !(g.picks || []).length).reduce((k, g) => k + nhlWatch(g).length, 0);
+    add('NHL', 'Game lines', nhlPlaysLocked(dN), `No NHL bets locked yet${n ? ` · ${n} watching on the game cards (waiting on goalies)` : ''}. <a href="#/nhl">NHL games ›</a>`);
+  }
+  if (sport === 'home' || (sport === 'nhl' && sub === 'props')) add('NHL', 'Props', propPlays());
+  return G;
+}
+function injectPicks(sport, sub) {
+  const old = document.getElementById('psec'); if (old) old.remove();
+  const G = picksGroups(sport, sub);
+  if (!G.length) return;
+  const key = sport + '/' + sub, ui = S.ui.picksOpen = S.ui.picksOpen || {}, open = ui[key] === true;   // every page: collapsed until tapped
+  PLAYS = [];
+  const sum0 = G.map(g => `${g.sp === 'Hoops' && sport === 'home' ? 'Hoops ' : g.sp === 'NHL' && sport === 'home' ? 'NHL ' : ''}${g.title === '1H' ? '1H' : g.title.toLowerCase()} <b>${g.plays.length}</b>`).join(' · ');
+  const body = !open ? '' : G.map(g => {
+    const compact = true, per = 4;
+    const cards = g.plays.map(p => { PLAYS.push(p); return (compact ? miniCard : playCard)(p, PLAYS.length - 1); }).join('');
+    const rows = Math.min(per, Math.max(1, g.plays.length));
+    const list = g.plays.length ? `<div class="swipe ${compact ? 'mini' : ''}" style="grid-template-rows:repeat(${rows}, auto)">${cards}</div>` : `<div class="bb empty-play">${g.empty}</div>`;
+    if (sport === 'home') {   // Home: each sport / market is its own collapsible bar
+      const gk = key + '|' + g.sp + g.title, go = !!(S.ui.groupOpen = S.ui.groupOpen || {})[gk], b = g.plays[0];
+      return `<div class="pgroup"><button type="button" class="pgbar" data-gk="${esc(gk)}" aria-expanded="${go}">
+          <span class="pgt"><span>${g.sp} ·</span> ${g.title}</span><span class="n">${g.plays.length}</span>
+          <span class="pgb">${b ? `${esc(b.pick)} <em>${esc(b.edge)}</em>` : 'none locked yet'}</span><span class="pgc">${go ? '▴' : '▾'}</span></button>
+        ${go ? `<div class="pgbody">${list}</div>` : ''}</div>`;
+    }
+    return `<div class="pgroup"><div class="pgh"><h3><span>${g.sp} ·</span> ${g.title}</h3><span class="n">${g.plays.length}</span>${g.plays.length > per ? '<span class="sw">swipe ›</span>' : ''}</div>
+      ${list}</div>`;
+  }).join('');
+  const tiles = true ? '' : `<div class="ptiles">${G.map(g => { const b = g.plays[0];
+      return `<button type="button" class="ptile" style="--c:${esc((b && b.color) || '#ff9f3a')}">${b && b.logo ? `<img src="${esc(b.logo)}" alt="">` : '<span></span>'}
+        <div style="min-width:0"><div class="k">${g.sp} · ${g.title}</div><div class="v">${b ? esc(b.pick) : 'none locked yet'}</div></div>
+        <div class="n">${g.plays.length}<small>${b ? esc(b.edge) : ''}</small></div></button>`; }).join('')}</div>`;
+  const html = `<div class="psec compact" id="psec"><button type="button" class="ph2" id="ptog" aria-expanded="${open}"><h2>Picks</h2><span class="sum">${sport === 'home' ? '' : G.map(g => `<span class="pc">${g.title}<b>${g.plays.length}</b></span>`).join('')}</span><span class="car">${open ? 'Close ▴' : 'Open ▾'}</span></button>${tiles}${body}</div>`;
+  const head = $app.querySelector('.page-head');
+  if (head) head.insertAdjacentHTML('afterend', html); else $app.insertAdjacentHTML('afterbegin', html);
+  const tg = document.getElementById('ptog'); if (tg) tg.onclick = () => { ui[key] = !open; injectPicks(sport, sub); };
+  $app.querySelectorAll('[data-gk]').forEach(el => el.onclick = () => { const k = el.dataset.gk; S.ui.groupOpen[k] = !S.ui.groupOpen[k]; injectPicks(sport, sub); });
+  $app.querySelectorAll('.ptile').forEach(el => el.onclick = () => { ui[key] = true; injectPicks(sport, sub); });
+  $app.querySelectorAll('[data-play]').forEach(el => el.onclick = () => goTo(PLAYS[+el.dataset.play].go));
+}
+function goTo(go) {
+  S.ui.scrollTo = go.id;
+  if (location.hash === go.hash) route(); else location.hash = go.hash;
+}
+// Game of the night: the most intriguing game = both teams good x close game (CBB: our v3 ranks; NHL: power ranks)
+function gameOfNight() {
+  const T = S.teams, n = Object.keys(T).length || 365, C = [];
+  for (const g of cbbToday()) {
+    const v = g[OFFICIAL], h = team(g.home.id), a = team(g.away.id);
+    if (!v || !has(v.win_prob) || !h || !a || !h.v3 || !a.v3 || g.final) continue;
+    C.push({ s: (1 - ((h.v3.rank + a.v3.rank) / 2 - 1) / (n - 1)) * (1 - Math.abs(v.win_prob - .5) * 2), sport: 'cbb', g, ra: a.v3.rank, rh: h.v3.rank });
+  }
+  const pw = (S.nhl && S.nhl.power) || [], rank = {};
+  pw.slice().sort((x, y) => y.rating - x.rating).forEach((t, i) => { rank[t.abbr] = i + 1; });
+  for (const g of S.nhl ? nhlToday() : []) {
+    const ra = rank[g.away.abbr] || 16, rh = rank[g.home.abbr] || 16;
+    C.push({ s: (1 - ((ra + rh) / 2 - 1) / 31) * (1 - Math.abs(g.p_home - .5) * 2), sport: 'nhl', g, ra, rh });
+  }
+  return C.sort((x, y) => y.s - x.s);
+}
+const ink = c => { const x = parseInt(String(c).slice(1), 16), l = (.2126 * (x >> 16) + .7152 * (x >> 8 & 255) + .0722 * (x & 255)) / 255; return l > .55 ? '#0b0d24' : '#fff'; };
+function gotnHTML() {
+  const all = gameOfNight(), picks = ['cbb', 'nhl'].map(sp => all.find(c => c.sport === sp)).filter(Boolean);
+  S.ui.gotn = [];
+  return picks.map((c, i) => gotnCard(c, i)).join('');
+}
+function gotnCard(best, i) {
+  const { g, sport, ra, rh } = best;
+  let a, h, pa, why, line, go;
+  if (sport === 'cbb') {
+    const v = g[OFFICIAL];
+    a = { n: shortName(g.away), logo: g.away.logo, sub: `#${ra} · ${g.away.record || ''}`, pred: v.away, color: '#ff9f3a' };
+    h = { n: shortName(g.home), logo: g.home.logo, sub: `#${rh} · ${g.home.record || ''}`, pred: v.home, color: '#5cc8ff' };
+    pa = 1 - v.win_prob; why = `#${ra} vs #${rh} in our ratings · projected within ${Math.max(1, Math.round(Math.abs(v.margin)))}`;
+    line = `${shortName(g.home)} ${fmtLine(g.spread)}${has(g.total_line) ? ' · O/U ' + g.total_line : ''}`; go = { hash: '#/cbb/picks', id: cardId(g) };
+  } else {
+    a = { n: nick(g.away.name), logo: g.away.logo, sub: `power #${ra}`, pred: g.away.pred, color: NHL_COLORS[g.away.abbr] };
+    h = { n: nick(g.home.name), logo: g.home.logo, sub: `power #${rh}`, pred: g.home.pred, color: NHL_COLORS[g.home.abbr] };
+    pa = 1 - g.p_home; why = `power #${ra} vs #${rh} · ${pctS(Math.max(pa, 1 - pa))}–${pctS(Math.min(pa, 1 - pa))} game`;
+    line = `${g.away.abbr} ${odds(g.away.ml)} · O/U ${g.total}`; go = { hash: '#/nhl', id: `nhl-${g.id}` };
+  }
+  S.ui.gotn[i] = go;
+  const d = sport === 'cbb' ? 0 : 1, tm2 = s => `<div class="tm">${s.logo ? `<img src="${esc(s.logo)}" alt="">` : ''}<b>${esc(s.n)}</b><span>${esc(s.sub)}</span></div>`;
+  return `<div class="gotn"><div class="lbl">Game of the night · ${sport === 'cbb' ? 'College hoops' : 'NHL'}</div>
+    <div class="fcard" data-gotn="${i}" style="--ca:${esc(a.color)};--ch:${esc(h.color)}"><div class="hd"><span>${esc(a.n)} @ ${esc(h.n)}</span><span>${esc(etTime(g.time))}</span></div>
+      <div class="mid">${tm2(a)}<div class="sc"><span class="${a.pred > h.pred ? 'w' : ''}">${fmt(a.pred, d)}</span><i>–</i><span class="${h.pred >= a.pred ? 'w' : ''}">${fmt(h.pred, d)}</span><small>our projection</small></div>${tm2(h)}</div>
+      <div class="wpb"><span style="background:${esc(a.color)};width:${pa * 100}%;color:${ink(a.color)}">${esc(a.n)} ${pctS(pa)}</span><span style="background:${esc(h.color)};flex:1;text-align:right;color:${ink(h.color)}">${pctS(1 - pa)} ${esc(h.n)}</span></div>
+      <div class="why"><span><b>Why:</b> ${esc(why)}</span><span>${esc(line)} · tap for the game ›</span></div></div></div>`;
+}
+function renderHome() {
+  const nh = S.nhl ? nhlToday().length : 0, nc = cbbToday().length;
+  $app.innerHTML = `<div class="page-head"><div><h1>Tonight's <em>board</em></h1>
+      <div class="sub">${niceDate(S.meta.today, { weekday: 'long', month: 'long', day: 'numeric' })} · Hoops ${nc} games · NHL ${nh} games</div></div></div>
+    <div id="gotn-slot"></div>`;
+  // injectPicks (called by the router) puts Picks right under the title; the game of the night goes after it
+  setTimeout(() => { const slot = document.getElementById('gotn-slot'); if (!slot) return; slot.innerHTML = gotnHTML();
+    slot.querySelectorAll('[data-gotn]').forEach(fc => fc.onclick = () => goTo(S.ui.gotn[+fc.dataset.gotn])); }, 0);
+}
+function renderTicker() {
+  const el = document.getElementById('ticker'); if (!el) return;
+  const nh = S.nhl ? nhlToday().slice().sort((x, y) => (x.time || '').localeCompare(y.time || '')) : [];
+  const cb = cbbToday().slice().sort((x, y) => (x.time || '').localeCompare(y.time || ''));
+  const seg = (lab, xs) => xs.length ? `<u>${lab}</u> ` + xs.join(' <i>|</i> ') : '';
+  const nhl = nh.map(g => `${esc(g.away.abbr)} @ ${esc(g.home.abbr)} <b>${odds(g.away.ml)}/${odds(g.home.ml)} O/U ${fmt(g.total)}</b>`);
+  const cbb = cb.map(g => `${esc(shortName(g.away))} @ ${esc(shortName(g.home))} <b>${has(g.spread) ? esc(shortName(g.home)) + ' ' + fmtLine(g.spread) : 'no line'}${has(g.total_line) ? ' O/U ' + g.total_line : ''}</b>`);
+  const all = [seg('NHL', nhl), seg('CBB', cbb)].filter(Boolean).join(' <i>|</i> ');
+  if (!all) return;
+  el.innerHTML = `<div>${all} <i>|</i> ${all}</div>`;
+  requestAnimationFrame(() => { const d = el.firstElementChild; d.style.animationDuration = Math.max(30, Math.round(d.scrollWidth / 45)) + 's'; });
+}
+
+// pages redraw themselves on date / filter changes; keep their Picks section in step
+for (const [name, sp, sub] of [['renderPicks', 'cbb', 'picks'], ['renderH1', 'cbb', 'h1'], ['renderNHL', 'nhl', 'games'], ['renderNHLProps', 'nhl', 'props']]) {
+  const f = window[name]; window[name] = function (...a) { const r = f.apply(this, a); injectPicks(sp, sub); return r; };
+}
+
+// Redesign: the Today / Last 7 record box as a compact scoreboard (same data, same live refresh by id)
+function recBar(kind) {
+  const mks = kind === 'h1' ? [['h1', '1H O/U']] : [['ats', 'ATS'], ['ou', 'O/U']];
+  const T = todayTally(kind), l7 = daysBack(7), wk = S.games.filter(g => l7.has(g.date));
+  const cell = (s, pend) => {
+    const has_ = s.w + s.l + s.p;
+    const main = has_ ? `<b>${recStr(s)}</b><i class="${s.units >= 0 ? 'pos' : 'neg'}">${unitsStr(s.units)}</i>` : pend ? '' : '<b class="mut">—</b>';
+    return `<div class="sb-v">${main}${pend ? `<em>${pend} pending</em>` : ''}</div>`;
+  };
+  const when = LIVE.err ? 'live scores off' : LIVE.at
+    ? 'live ' + LIVE.at.toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }) : '';
+  const goMk = kind === 'h1' ? 'h1' : 'ats';
+  return `<div class="recbar sb" id="live-${kind}">
+    <div class="sb-h"><span class="sb-t">Scoreboard</span>${when ? `<span class="sb-live">${when}</span>` : ''}
+      <a class="sb-go" href="#/cbb/results" onclick="S.ui.results=Object.assign(S.ui.results||{per:'season'},{mk:'${goMk}',date:null})">Full results ›</a></div>
+    <div class="sb-g"><span></span><span class="sb-k">Today</span><span class="sb-k">Last 7</span>
+      ${mks.map(([mk, lab]) => `<span class="sb-m">${lab}</span>${cell(T[mk], T[mk].pend)}${cell(mkStats(mk, wk), 0)}`).join('')}</div></div>`;
+}
+
+// NHL scoreboard: Today / Last 7 / current model, by market (beta picks; props in their own board)
+function nhlScoreboard(kind) {
+  if (!S.nhl) return '';
+  const day = nhlDay(), t0 = new Date(day + 'T12:00:00Z'), wk = new Set();
+  for (let i = 1; i <= 7; i++) { const d = new Date(t0); d.setUTCDate(t0.getUTCDate() - i); wk.add(d.toISOString().slice(0, 10)); }
+  const H = kind === 'props' ? ((S.nhl.props || {}).history || []).map(p => ({ ...p, market: 'prop' })) : (S.nhl.history || []);
+  const tally = ps => { const s = { w: 0, l: 0, p: 0, units: 0, pend: 0 };
+    for (const p of ps) { if (!p.result) { s.pend++; continue; } if (p.result === 'V') continue;
+      p.result === 'W' ? s.w++ : p.result === 'L' ? s.l++ : s.p++; s.units += p.units_won || 0; }
+    return s; };
+  const cell = (s, showPend) => { const n = s.w + s.l + s.p;
+    return `<div class="sb-v">${n ? `<b>${s.w}-${s.l}${s.p ? '-' + s.p : ''}</b><i class="${s.units >= 0 ? 'pos' : 'neg'}">${sgn(s.units, 2)}u</i>` : showPend && s.pend ? '' : '<b class="mut">—</b>'}${showPend && s.pend ? `<em>${s.pend} pending</em>` : ''}</div>`; };
+  const MK = kind === 'props' ? [['prop', 'Props']] : [['ml', 'Moneyline'], ['total', 'Total'], ['pl', 'Puck line'], ['reg', 'Regulation']];
+  const rows = MK.map(([mk, lab]) => { const ps = H.filter(p => p.market === mk);
+    if (!ps.length && mk !== 'ml' && mk !== 'prop') return '';
+    return `<span class="sb-m">${lab}</span>${cell(tally(ps.filter(p => p.game_date === day)), true)}${cell(tally(ps.filter(p => wk.has(p.game_date))))}${cell(tally(ps))}`; }).join('');
+  const ver = kind === 'props' ? (S.nhl.props && S.nhl.props.version) || 'beta' : S.nhl.model_version || 'beta';
+  return `<div class="recbar sb sb4"><div class="sb-h"><span class="sb-t">Scoreboard</span><span class="sb-live">beta picks · ${esc(ver)}</span>
+      <a class="sb-go" href="#/nhl/results">Full results ›</a></div>
+    <div class="sb-g"><span></span><span class="sb-k">Today</span><span class="sb-k">Last 7</span><span class="sb-k">Season</span>${rows}</div></div>`;
+}
 /* ---------------- boot ---------------- */
-load().then(() => { setSportDots(); route(); startLive(); }).catch(e => {
+load().then(() => { setSportDots(); renderTicker(); route(); startLive(); }).catch(e => {
   $app.innerHTML = `<div class="empty">Could not load the data files (${esc(e.message)}).<br>
     Run <code>python BuildSite.py</code>, then serve the folder: <code>python -m http.server -d site 8000</code>.</div>`;
 });
