@@ -1505,7 +1505,7 @@ const playCard = (p, i) => `<div class="bb" data-play="${i}" style="--c:${esc(p.
   <div style="min-width:0"><div class="t">${esc(p.pick)}</div><div class="s"><b>${odds(p.price)}</b> · ${esc(p.game)}${p.time ? ' · ' + esc(p.time) : ''} · ${esc(p.note)}</div></div>
   <div class="r"><div class="e">${esc(p.edge)}<small>${esc(p.small)}</small></div><span class="st ${p.status}">${ST_LABEL[p.status] || p.status}</span></div></div>`;
 const miniCard = (p, i) => `<button type="button" class="mrow" data-play="${i}" style="--c:${esc(p.color || '#ff9f3a')}">${p.logo ? `<img src="${esc(p.logo)}" alt="">` : '<span></span>'}
-  <span class="mp">${esc(p.pick)}${p.showGame ? `<small class="mg">${esc(p.game)}${p.time ? ' · ' + esc(p.time) : ''}</small>` : ''}</span><span class="mo">${odds(p.price)}</span><span class="me ${p.status}">${p.status === 'W' || p.status === 'L' || p.status === 'P' ? ST_LABEL[p.status] : esc(p.edge)}</span></button>`;
+  <span class="mp">${p.showGame ? `${esc(p.game)}<small class="mg">${esc(p.pick)}${p.time ? ' · ' + esc(p.time) : ''}</small>` : esc(p.pick)}</span><span class="mo">${odds(p.price)}</span><span class="me ${p.status}">${p.status === 'W' || p.status === 'L' || p.status === 'P' ? ST_LABEL[p.status] : esc(p.edge)}</span></button>`;
 let PLAYS = [];
 function picksGroups(sport, sub) {
   const G = [];
@@ -1532,7 +1532,10 @@ function injectPicks(sport, sub) {
     const compact = true, per = 4;
     const cards = g.plays.map(p => { PLAYS.push(p); return (compact ? miniCard : playCard)(p, PLAYS.length - 1); }).join('');
     const rows = Math.min(per, Math.max(1, g.plays.length));
-    const list = g.plays.length ? `<div class="swipe ${compact ? 'mini' : ''}" style="grid-template-rows:repeat(${rows}, auto)">${cards}</div>` : `<div class="bb empty-play">${g.empty}</div>`;
+    const stack = g.title === '1H';   // 1H rows name the game, so they run full width, one under another
+    const list = !g.plays.length ? `<div class="bb empty-play">${g.empty}</div>`
+      : stack ? `<div class="pstack">${cards}</div>`
+      : `<div class="swipe ${compact ? 'mini' : ''}" style="grid-template-rows:repeat(${rows}, auto)">${cards}</div>`;
     if (sport === 'home') {   // Home: each sport / market is its own collapsible bar
       const gk = key + '|' + g.sp + g.title, go = !!(S.ui.groupOpen = S.ui.groupOpen || {})[gk], b = g.plays[0];
       return `<div class="pgroup"><button type="button" class="pgbar" data-gk="${esc(gk)}" aria-expanded="${go}">
@@ -1540,7 +1543,7 @@ function injectPicks(sport, sub) {
           <span class="pgb">${b ? `${esc(b.pick)} <em>${esc(b.edge)}</em>` : 'none locked yet'}</span><span class="pgc">${go ? '▴' : '▾'}</span></button>
         ${go ? `<div class="pgbody">${list}</div>` : ''}</div>`;
     }
-    return `<div class="pgroup"><div class="pgh"><h3><span>${g.sp} ·</span> ${g.title}</h3><span class="n">${g.plays.length}</span>${g.plays.length > per ? '<span class="sw">swipe ›</span>' : ''}</div>
+    return `<div class="pgroup"><div class="pgh"><h3><span>${g.sp} ·</span> ${g.title}</h3><span class="n">${g.plays.length}</span>${g.plays.length > per && !stack ? '<span class="sw">swipe ›</span>' : ''}</div>
       ${list}</div>`;
   }).join('');
   const tiles = true ? '' : `<div class="ptiles">${G.map(g => { const b = g.plays[0];

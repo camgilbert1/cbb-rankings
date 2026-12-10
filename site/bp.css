@@ -284,3 +284,7 @@ tr[id^="prop-"] { scroll-margin-top: 150px; }
 /* 1H pick rows: second line with the matchup */
 .mrow .mg { display: block; font: 600 12px/1.2 Barlow, sans-serif; text-transform: none; letter-spacing: .02em; color: var(--muted); font-style: normal; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mrow:has(.mg) { min-height: 48px; padding-top: 6px; padding-bottom: 6px; }
+/* 1H: full-width rows stacked; matchup first, then the pick and time */
+.pstack { display: grid; gap: 6px; }
+.pstack .mrow { width: 100%; }
+.pstack .mrow .mp { white-space: normal; }
