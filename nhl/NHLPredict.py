@@ -129,7 +129,7 @@ def espn_lines(day):
             out[(t['home'], t['away'])] = {'ml_home': (it.get('homeTeamOdds') or {}).get('moneyLine'),
                                            'ml_away': (it.get('awayTeamOdds') or {}).get('moneyLine'),
                                            'total': it.get('overUnder'), 'over_odds': it.get('overOdds'),
-                                           'under_odds': it.get('underOdds'), 'book': (it.get('provider') or {}).get('name'),
+                                           'under_odds': it.get('underOdds'), 'book': ((it.get('provider') or {}).get('name') or '').replace('Draft Kings', 'DraftKings') or None,
                                            'pl_home': it.get('spread'), 'pl_odds_home': (it.get('homeTeamOdds') or {}).get('spreadOdds'),
                                            'pl_odds_away': (it.get('awayTeamOdds') or {}).get('spreadOdds')}
     return out
