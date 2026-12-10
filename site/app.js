@@ -359,19 +359,6 @@ const nhlDates = () => S.nhl ? [...new Set(S.nhl.games.map(g => g.date))].sort()
 const nhlToday = () => { const d = nhlDates()[0]; return d ? S.nhl.games.filter(g => g.date === d) : []; };
 const odds = x => has(x) ? (x > 0 ? '+' : '') + Math.round(x) : '—';
 const evCell = (ev, best) => has(ev) ? `<span class="num ${ev > 0 ? 'pos' : 'mut'}${best ? ' ev-best' : ''}">${ev > 0 ? '+' : ''}${(ev * 100).toFixed(1)}%</span>` : '<span>—</span>';
-function nhlRow(s, hi) {
-  return `<div class="gc-team${hi ? ' bet-side' : ''}"><img class="logo" loading="lazy" src="${esc(s.logo)}" alt="">
-    <div style="min-width:0"><span class="tname">${esc(s.name)}</span>
-    <div class="tmeta">${s.b2b ? '<span class="tag b2b">B2B</span> ' : ''}${esc(s.abbr)}</div></div>
-    <div class="gc-score num">${fmt(s.pred)}</div></div>`;
-}
-function goalieLine(s) {
-  const g = s.goalie || {};
-  if (!g.name) return `<div><b>${esc(s.abbr)}:</b> <span class="mut">starter not listed (league-average goalie used)</span></div>`;
-  const conf = g.status === 'Confirmed';
-  return `<div><b>${esc(s.abbr)}:</b> ${esc(g.name)} <span class="tag ${conf ? 'g-conf' : 'g-exp'}">${esc(g.status || '?')}</span>
-    <span class="num ${g.rating > 0.02 ? 'pos' : g.rating < -0.02 ? 'neg' : 'mut'}" title="Share of expected goals saved above an average goalie (career, shrunk)">${sgn(g.rating * 100, 0)}% vs avg</span></div>`;
-}
 const nhlTime = iso => iso ? new Date(iso).toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }) + ' ET' : '';
 const nhlRec = s => s && (s.w + s.l + s.p) ? `<b class="num">${s.w}-${s.l}${s.p ? '-' + s.p : ''}</b> <span class="num ${s.units >= 0 ? 'pos' : 'neg'}">${s.units >= 0 ? '+' : ''}${s.units.toFixed(2)}u</span>` : '<span class="mut">no graded picks yet</span>';
 const NHL_MKT = { ml: 'Moneyline', total: 'Total', pl: 'Puck line', reg: 'Regulation' };
@@ -423,42 +410,85 @@ function nhlWatchBox(g, w) {
     ${x.est ? '' : `<span class="num pos">${sgn(x.ev * 100, 1)}%</span>`}${has(x.til) ? ` <span class="mut">· good til ${odds(x.til)}</span>` : ''}
     <span class="mut">· ${x.est ? esc(x.note) + ' (model likes this favorite on the moneyline)' : why}</span></div>`).join('')}</div>`;
 }
-function nhlCard(g) {
-  const a = g.away, h = g.home;
-  const pl = g.pl || {}, rg = g.reg || {};
-  const evs = [a.ev, h.ev, g.ev_over, g.ev_under, pl.ev_pl_home, pl.ev_pl_away, rg.ev_reg_home, rg.ev_reg_away].filter(has), best = Math.max(...evs);
-  const watch = nhlWatch(g);
-  const isBest = v => has(v) && v > 0 && v === best;
-  const rows = [
-    [`${esc(a.abbr)} ML`, odds(a.ml), odds(a.model_ml), evCell(a.ev, isBest(a.ev))],
-    [`${esc(h.abbr)} ML`, odds(h.ml), odds(h.model_ml), evCell(h.ev, isBest(h.ev))]];
+// Game card (redesign 2026-12-10): logos + big projected score on team-colour fades, win bar with our odds vs the market,
+// value chips for bets over the thresholds, O/U + 60-minute lines, goalie boxes, full price table in a dropdown.
+// Team colours: ESPN primary colour, or its alternate when the primary is too dark for the dark card.
+const NHL_COLORS = {'ANA': '#fc4c02', 'BOS': '#fdb71a', 'BUF': '#00468b', 'CAR': '#e30426', 'CBJ': '#e31937', 'CGY': '#dd1a32', 'CHI': '#e31937', 'COL': '#005ea3', 'DAL': '#20864c', 'DET': '#e30526', 'EDM': '#ff4c00', 'FLA': '#e51937', 'LAK': '#a2aaad', 'MIN': '#124734', 'MTL': '#c41230', 'NJD': '#e30b2b', 'NSH': '#fdba31', 'NYI': '#00529b', 'NYR': '#0056ae', 'OTT': '#dd1a32', 'PHI': '#fe5823', 'PIT': '#fdb71a', 'SEA': '#a3dce4', 'SJS': '#00788a', 'STL': '#0070b9', 'TBL': '#003e7e', 'TOR': '#003e7e', 'UTA': '#7ab2e1', 'VAN': '#003e7e', 'VGK': '#344043', 'WPG': '#c41230', 'WSH': '#d71830'};
+const noVig = (a, b) => { const i = m => m < 0 ? -m / (-m + 100) : 100 / (m + 100); const x = i(a), y = i(b); return x / (x + y); };
+const NICK2 = ['Maple Leafs', 'Blue Jackets', 'Red Wings', 'Golden Knights'];
+const nick = n => { n = String(n || ''); const m = NICK2.find(x => n.endsWith(' ' + x)); return m || n.split(' ').pop(); };
+function n2Team(s) {
+  return `<div class="n2-team"><img class="logo" src="${esc(s.logo)}" alt="">
+    <b>${esc(s.abbr)}</b><span>${esc(nick(s.name))}</span>${s.b2b ? '<span class="tag b2b">B2B</span>' : ''}</div>`;
+}
+function n2Goalie(s) {
+  const g = s.goalie || {};
+  if (!g.name) return `<div class="n2-g"><span class="mut">${esc(s.abbr)} starter not listed</span><span class="mut small">league-average goalie used</span></div>`;
+  const conf = g.status === 'Confirmed', r = g.rating * 100;
+  return `<div class="n2-g"><span class="n2-gn">${esc(g.name)}</span>
+    <span><span class="n2-pill ${conf ? 'ok' : 'exp'}">${esc(conf ? 'Confirmed' : g.status || 'Unknown')}</span>
+    <span class="num ${r > 2 ? 'pos' : r < -2 ? 'neg' : 'mut'}">${sgn(r, 0)}% vs avg</span></span></div>`;
+}
+function n2Chips(g) {
+  const a = g.away, h = g.home, pl = g.pl || {}, rg = g.reg || {}, out = [];
+  const add = (label, price, ev, min) => { if (has(ev) && has(price) && ev >= min) out.push({ label: `${label} ${odds(price)}`, ev }); };
+  if (has(a.ml) && a.ml >= NHL_ML_MAX_FAV) add(`${a.abbr} ML`, a.ml, a.ev, NHL_EV_MIN);
+  if (has(h.ml) && h.ml >= NHL_ML_MAX_FAV) add(`${h.abbr} ML`, h.ml, h.ev, NHL_EV_MIN);
+  if (has(g.total)) { add(`Over ${fmt(g.total)}`, g.over_odds ?? -110, g.ev_over, NHL_EV_MIN); add(`Under ${fmt(g.total)}`, g.under_odds ?? -110, g.ev_under, NHL_EV_MIN); }
+  if (has(pl.pl_home)) { add(`${a.abbr} ${sgn(-pl.pl_home, 1)}`, pl.pl_odds_away, pl.ev_pl_away, NHL_EV_MIN_PL); add(`${h.abbr} ${sgn(pl.pl_home, 1)}`, pl.pl_odds_home, pl.ev_pl_home, NHL_EV_MIN_PL); }
+  const fav = has(a.ml) && has(h.ml) && a.ml !== h.ml ? (h.ml < a.ml ? 'home' : 'away') : null;
+  if (fav === 'home') add(`${h.abbr} Reg`, rg.reg_home, rg.ev_reg_home, NHL_EV_MIN);
+  if (fav === 'away') add(`${a.abbr} Reg`, rg.reg_away, rg.ev_reg_away, NHL_EV_MIN);
+  out.sort((x, y) => y.ev - x.ev);
+  return out.length ? `<div class="n2-chips">${out.map(c => `<span class="n2-chip"><b>${esc(c.label)}</b> <span class="num pos">${sgn(c.ev * 100, 1)}%</span></span>`).join('')}</div>`
+    : `<div class="n2-chips"><span class="n2-chip none">No value at these prices</span></div>`;
+}
+function n2Table(g) {
+  const a = g.away, h = g.home, pl = g.pl || {}, rg = g.reg || {};
+  const rows = [[`${esc(a.abbr)} ML`, odds(a.ml), odds(a.model_ml), evCell(a.ev)], [`${esc(h.abbr)} ML`, odds(h.ml), odds(h.model_ml), evCell(h.ev)]];
   if (has(g.total)) {
-    rows.push([`Over ${fmt(g.total)}`, odds(g.over_odds ?? -110), odds(g.p_over >= 0.5 ? -100 * g.p_over / (1 - g.p_over) : 100 * (1 - g.p_over) / g.p_over), evCell(g.ev_over, isBest(g.ev_over))]);
-    rows.push([`Under ${fmt(g.total)}`, odds(g.under_odds ?? -110), odds((1 - g.p_over) >= 0.5 ? -100 * (1 - g.p_over) / g.p_over : 100 * g.p_over / (1 - g.p_over)), evCell(g.ev_under, isBest(g.ev_under))]);
+    rows.push([`Over ${fmt(g.total)}`, odds(g.over_odds ?? -110), odds(fairOdds(g.p_over)), evCell(g.ev_over)]);
+    rows.push([`Under ${fmt(g.total)}`, odds(g.under_odds ?? -110), odds(fairOdds(1 - g.p_over)), evCell(g.ev_under)]);
   }
-  const more = [];   // puck line + regulation go in a dropdown so the card isn't cluttered
   if (has(pl.pl_home)) {
-    more.push([`${esc(a.abbr)} ${sgn(-pl.pl_home, 1)}`, odds(pl.pl_odds_away), odds(fairOdds(1 - pl.p_pl_home)), evCell(pl.ev_pl_away, isBest(pl.ev_pl_away))]);
-    more.push([`${esc(h.abbr)} ${sgn(pl.pl_home, 1)}`, odds(pl.pl_odds_home), odds(fairOdds(pl.p_pl_home)), evCell(pl.ev_pl_home, isBest(pl.ev_pl_home))]);
+    rows.push([`${esc(a.abbr)} ${sgn(-pl.pl_home, 1)}`, odds(pl.pl_odds_away), odds(fairOdds(1 - pl.p_pl_home)), evCell(pl.ev_pl_away)]);
+    rows.push([`${esc(h.abbr)} ${sgn(pl.pl_home, 1)}`, odds(pl.pl_odds_home), odds(fairOdds(pl.p_pl_home)), evCell(pl.ev_pl_home)]);
   }
   if (has(rg.p_reg_home)) {
     const pend = `<span class="mut small">${esc(nhlTime(regPullTime(g)))}</span>`;
-    more.push([`${esc(a.abbr)} Reg`, has(rg.reg_away) ? odds(rg.reg_away) : pend, odds(fairOdds(rg.p_reg_away)), has(rg.reg_away) ? evCell(rg.ev_reg_away, isBest(rg.ev_reg_away)) : '<span>—</span>']);
-    more.push([`${esc(h.abbr)} Reg`, has(rg.reg_home) ? odds(rg.reg_home) : pend, odds(fairOdds(rg.p_reg_home)), has(rg.reg_home) ? evCell(rg.ev_reg_home, isBest(rg.ev_reg_home)) : '<span>—</span>']);
-    more.push([`Tie after 60 <span class="mut small">(OT)</span>`, has(rg.reg_draw) ? odds(rg.reg_draw) : '', odds(fairOdds(rg.p_reg_draw)), '<span></span>']);
+    rows.push([`${esc(a.abbr)} Reg`, has(rg.reg_away) ? odds(rg.reg_away) : pend, odds(fairOdds(rg.p_reg_away)), has(rg.reg_away) ? evCell(rg.ev_reg_away) : '<span>—</span>']);
+    rows.push([`${esc(h.abbr)} Reg`, has(rg.reg_home) ? odds(rg.reg_home) : pend, odds(fairOdds(rg.p_reg_home)), has(rg.reg_home) ? evCell(rg.ev_reg_home) : '<span>—</span>']);
   }
-  const market = `<div class="gc-market"><div class="gc-mrow gc-mhead"><span></span><span>${esc(g.book || 'Vegas')}</span><span>Model</span><span>Value</span></div>
-    ${rows.map(([l, v, m, e]) => `<div class="gc-mrow"><span>${l}</span><span class="num">${v}</span><span class="num gc-model">${m}</span>${e}</div>`).join('')}
-    <div class="gc-mrow"><span>Expected total</span><span></span><span class="num gc-model">${fmt(g.exp_total, 2)}</span><span></span></div>
-    ${more.length ? (() => { const top = Math.max(...[pl.ev_pl_home, pl.ev_pl_away, rg.ev_reg_home, rg.ev_reg_away].filter(has));
-      return `<details class="gc-more"><summary>Puck line &amp; regulation${isFinite(top) && top > 0 ? ` <span class="num pos">best ${sgn(top * 100, 1)}%</span>` : ''}</summary>
-      ${more.map(([l, v, m, e]) => `<div class="gc-mrow"><span>${l}</span><span class="num">${v}</span><span class="num gc-model">${m}</span>${e}</div>`).join('')}</details>`; })() : ''}</div>`;
+  return `<details class="gc-more n2-all"><summary>All prices</summary><div class="gc-market">
+    <div class="gc-mrow gc-mhead"><span></span><span>${esc(g.book || 'Vegas')}</span><span>Model</span><span>Value</span></div>
+    ${rows.map(([l, v, m, e]) => `<div class="gc-mrow"><span>${l}</span><span class="num">${v}</span><span class="num gc-model">${m}</span>${e}</div>`).join('')}</div></details>`;
+}
+function nhlCard(g) {
+  const a = g.away, h = g.home, rg = g.reg || {}, watch = nhlWatch(g);
+  const pA = 1 - g.p_home, pH = g.p_home, pct = p => Math.round(p * 100) + '%';
+  const mOver = has(g.over_odds) && has(g.under_odds) ? noVig(g.over_odds, g.under_odds) : null;
   const lineup = [a, h].filter(s => has(s.lineup) && Math.abs(s.lineup) >= 0.4)
-    .map(s => `<div><b>${esc(s.abbr)}</b> lineup ${s.lineup > 0 ? 'stronger' : 'weaker'} than its recent games <span class="num mut">(${sgn(s.lineup, 2)})</span></div>`).join('');
-  const goalies = `<div class="gc-goalies"><div class="h">Starting goalies</div>${goalieLine(a)}${goalieLine(h)}${lineup ? `<div class="h" style="margin-top:6px">Lineup</div>${lineup}` : ''}</div>`;
-  return `<div class="card nhl-card"><div class="card-top"><span>${esc(etTime(g.time))}</span><span class="mut">${watch.length ? 'Watching' : ''}</span></div>
-    <div class="gc-teams"><div class="gc-head">Projected score</div>${nhlRow(a, g.p_home < 0.5)}${nhlRow(h, g.p_home >= 0.5)}</div>
-    ${gcWin({ away: { short: a.abbr }, home: { short: h.abbr } }, 'Win chance', g.p_home)}${market}${goalies}${nhlPicks(g)}${nhlWatchBox(g, watch)}</div>`;
+    .map(s => `<b>${esc(s.abbr)}</b> lineup ${s.lineup > 0 ? 'stronger' : 'weaker'} than its recent games <span class="num mut">(${sgn(s.lineup, 2)})</span>`).join(' · ');
+  const status = g.picks && g.picks.length ? '<span class="n2-st pick">Beta pick</span>' : watch.length ? '<span class="n2-st watch">Watching</span>' : '';
+  const ca = NHL_COLORS[a.abbr] || '#3a4a5c', ch = NHL_COLORS[h.abbr] || '#3a4a5c';
+  return `<div class="card nhl-card n2" style="--ca:${esc(ca)};--ch:${esc(ch)}">
+    <div class="card-top"><span>${esc(etTime(g.time))}</span>${status}</div>
+    <div class="n2-hero">${n2Team(a)}
+      <div class="n2-score"><div class="mut small">Projected score</div>
+        <div class="n2-big num"><span class="${pA > pH ? 'lead' : ''}">${fmt(a.pred)}</span><i>–</i><span class="${pH >= pA ? 'lead' : ''}">${fmt(h.pred)}</span></div>
+        <div class="mut small num">total ${fmt(g.exp_total, 2)}</div></div>
+      ${n2Team(h)}</div>
+    <div class="n2-win"><div class="n2-bar"><span class="a${pA > pH ? ' fav' : ''}" style="width:${pA * 100}%"></span><span class="h${pH >= pA ? ' fav' : ''}"></span></div>
+      <div class="n2-odds"><div><b class="num">${pct(pA)}</b><span class="num">ours ${odds(a.model_ml)}</span><span class="num mut">mkt ${odds(a.ml)}</span></div>
+        <div class="r"><b class="num">${pct(pH)}</b><span class="num">ours ${odds(h.model_ml)}</span><span class="num mut">mkt ${odds(h.ml)}</span></div></div></div>
+    ${n2Chips(g)}
+    <div class="n2-lines">
+      ${has(g.total) ? `<div><span class="k">O/U ${fmt(g.total)}</span><span>over <b class="num">${pct(g.p_over)}</b>${has(mOver) ? ` <span class="mut num">mkt ${pct(mOver)}</span>` : ''}</span></div>` : ''}
+      ${has(rg.p_reg_home) ? `<div><span class="k">60 min</span><span class="num">${esc(a.abbr)} <b>${pct(rg.p_reg_away)}</b> · OT <b>${pct(rg.p_reg_draw)}</b> · ${esc(h.abbr)} <b>${pct(rg.p_reg_home)}</b></span></div>` : ''}
+    </div>
+    <div class="n2-goalies">${n2Goalie(a)}${n2Goalie(h)}</div>
+    ${lineup ? `<div class="n2-lineup">${lineup}</div>` : ''}
+    ${nhlPicks(g)}${nhlWatchBox(g, watch)}${n2Table(g)}</div>`;
 }
 function renderNHL() {
   const dates = nhlDates();
