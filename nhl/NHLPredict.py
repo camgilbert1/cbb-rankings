@@ -38,6 +38,7 @@ import NHLPull as NP  # noqa: E402
 import NHLLineup as LU  # noqa: E402
 import NHLRegulation as NR  # noqa: E402
 import NHLPower as NPW  # noqa: E402
+import NHLProps as NPR  # noqa: E402
 import NHLRatings as R  # noqa: E402
 from NHLStore import MODEL_VERSION  # noqa: E402
 
@@ -356,6 +357,10 @@ def predict(day=None, update=None, save=False):
             json.dump({'date': today_et, 'utc': now.isoformat(timespec='seconds')}, open(UPDATED, 'w'))
     if save:
         grade_picks()
+        try:
+            NPR.grade()                                       # shots-on-goal props (never blocks predictions)
+        except Exception as e:
+            print(f'::warning::props grading failed: {type(e).__name__}: {e}')
     up = upcoming(day)
     if up.empty:
         print(f'No unplayed games on {day}')
@@ -456,6 +461,10 @@ def predict(day=None, update=None, save=False):
     if save:
         save_predictions(j, now)
         lock_picks(j, now)
+        try:
+            NPR.run(day, up, out_ids, now)                    # shots-on-goal props: lines, projections, beta plays
+        except Exception as e:                                # never blocks predictions
+            print(f'::warning::props failed: {type(e).__name__}: {e}')
     return j
 
 

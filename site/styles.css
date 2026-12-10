@@ -509,3 +509,34 @@ details[open] > summary .caret { transform: rotate(180deg); }
 .pr-xg { display: block; font-size: 11px; }
 @media (max-width: 640px) { .pr-g, .pr-pts, .pr-gfa { display: none; } .pr-luck { display: table; margin: 2px 0 0; } .pr-r > .num { width: 42px; font-size: 14px; } .pr-team b { font-size: 14px; } .pr-r { min-width: 0; } .pr-bar { width: 44px; } .pr-table td { padding: 8px 6px; } .pr-team .logo { width: 28px; height: 28px; } }
 
+
+/* NHL props (shots on goal) */
+.pp-game { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); margin-bottom: 14px; overflow: hidden; }
+.pp-gh { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--line); background: var(--panel-2); font-size: 15px; }
+.pp-gh .logo { width: 26px; height: 26px; object-fit: contain; background: none; border-radius: 0; }
+.pp-gh .small { margin-left: auto; }
+.pp-table { width: 100%; border-collapse: collapse; }
+.pp-table th { position: static; }
+.pp-table td { padding: 7px 10px; vertical-align: middle; border-top: 1px solid var(--line); }
+.pp-table tr.hot td { background: var(--green-bg); }
+.pp-table tr td:first-child { border-left: 3px solid transparent; }
+.pp-table tr.hot td:first-child { border-left-color: var(--green); }
+.pp-pl { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.pp-pl .logo { width: 22px; height: 22px; object-fit: contain; background: none; border-radius: 0; flex: none; }
+.pp-pl b { display: block; font-size: 14px; white-space: nowrap; }
+.pp-pl span { display: block; white-space: nowrap; }
+.pp-line { font-weight: 700; }
+.pp-proj { font-weight: 800; font-size: 15px; color: var(--violet); }
+.pp-o .mut { font-size: 12px; margin-left: 4px; }
+.pp-pick { white-space: nowrap; }
+.pp-side { display: inline-block; font-weight: 700; font-size: 13px; padding: 2px 8px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--line); margin-right: 6px; }
+.pp-side.on { background: var(--green-bg); border-color: rgba(34, 197, 94, .35); }
+@media (max-width: 640px) {
+  .pp-table td, .pp-table th { padding: 6px 6px; }
+  .pp-o .mut { display: block; margin: 0; }
+  .pp-pl .logo { display: none; }
+  .pp-side { margin: 0 0 2px; display: block; width: max-content; }
+  .pp-pick > span:last-child { font-size: 12px; }
+}
+.pp-lock { display: inline-block; margin-left: 6px; font-size: 10px; font-weight: 800; padding: 1px 7px; border-radius: 999px; background: var(--green); color: #06140b; }
+.pp-game .table-wrap { margin: 0; border: 0; border-radius: 0; }
