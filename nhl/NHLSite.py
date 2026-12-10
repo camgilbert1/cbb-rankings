@@ -86,6 +86,16 @@ def _history(picks):
     return out
 
 
+def _power():
+    """Power ratings table (NHLPower) for the Power view; None if it hasn't been built yet."""
+    p = os.path.join(NHLStore.PARSED, 'power.parquet')
+    if not os.path.exists(p):
+        return None
+    df = pd.read_parquet(p)
+    return [{**{k: _clean(v) for k, v in r.items()}, 'name': NAMES.get(r['abbr'], r['abbr']), 'logo': _logo(r['abbr'])}
+            for r in df.to_dict('records')]
+
+
 def build(out_dir, bust=False):
     pred, picks = _load()
     since = (datetime.now(timezone.utc) - timedelta(days=DAYS + 1)).date().isoformat()
@@ -120,7 +130,7 @@ def build(out_dir, bust=False):
     out = {'updated': datetime.now(timezone.utc).isoformat(timespec='seconds'),
            'last_run': max((g['run_utc'] for g in games if g['run_utc']), default=None), 'games': games,
            'record': _record(picks) if len(picks) else None, 'model_version': NHLStore.MODEL_VERSION,
-           'history': out_hist}
+           'history': out_hist, 'power': _power()}
     os.makedirs(out_dir, exist_ok=True)
     with open(os.path.join(out_dir, 'nhl.json'), 'w', encoding='utf-8') as fh:
         json.dump(out, fh, ensure_ascii=False, separators=(',', ':'))

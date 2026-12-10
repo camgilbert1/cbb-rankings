@@ -37,6 +37,7 @@ import NHLLines as NL  # noqa: E402
 import NHLPull as NP  # noqa: E402
 import NHLLineup as LU  # noqa: E402
 import NHLRegulation as NR  # noqa: E402
+import NHLPower as NPW  # noqa: E402
 import NHLRatings as R  # noqa: E402
 from NHLStore import MODEL_VERSION  # noqa: E402
 
@@ -375,6 +376,11 @@ def predict(day=None, update=None, save=False):
     rows = LU.attach(rows, lf)
     removed = lf.groupby('team_id')['n_dressed'].first()
     model, ou, so_per_tie = fit_models(d)
+    if save and (update or not os.path.exists(NPW.POWER)):    # power ratings page: once a day (NHLPower)
+        try:
+            NPW.build(model, out_ids)
+        except Exception as e:                                # never blocks predictions
+            print(f'::warning::power ratings failed: {type(e).__name__}: {e}')
     rows['lam'] = model.predict(rows[R.MODEL])
     h, a = rows[rows['home'] == 1].set_index('game_id'), rows[rows['home'] == 0].set_index('game_id')
     j = up.set_index('game_id').join(h[['lam', 'b2b']]).join(a[['lam', 'b2b']], rsuffix='_a')

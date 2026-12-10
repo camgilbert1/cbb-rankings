@@ -279,7 +279,7 @@ function route() {
     const tab = name === 'team' ? 'ratings' : (name === 'scorecard' || name === 'models') ? 'results' : name;
     document.querySelectorAll('#tabs a').forEach(a => a.classList.toggle('active', a.dataset.route === tab));
     (routes[name] || renderPicks)(arg);
-  } else if (sport === 'nhl') (parts[1] === 'results' ? renderNHLResults : renderNHL)();
+  } else if (sport === 'nhl') (parts[1] === 'results' ? renderNHLResults : parts[1] === 'power' ? renderNHLPower : renderNHL)();
   else if (sport === 'nfl') renderSoon(sport);
   else renderHome();
   window.scrollTo(0, 0);
@@ -510,7 +510,46 @@ function renderNHL() {
   $app.querySelectorAll('[data-day]').forEach(b => b.onclick = () => { ui.day = b.dataset.day; renderNHL(); });
 }
 // Games / Results switch at the top of the NHL page
-const nhlViews = v => `<div class="controls nhl-views"><a class="chip${v === 'games' ? ' on' : ''}" href="#/nhl">Games</a><a class="chip${v === 'results' ? ' on' : ''}" href="#/nhl/results">Results</a></div>`;
+const nhlViews = v => `<div class="controls nhl-views">${[['games', 'Games', '#/nhl'], ['results', 'Results', '#/nhl/results'], ['power', 'Power', '#/nhl/power']]
+  .map(([k, l, h]) => `<a class="chip${v === k ? ' on' : ''}" href="${h}">${l}</a>`).join('')}</div>`;
+// Power ratings (NHLPower.py): team strength vs a league-average team from the game model, with this-season results beside it
+const NHL_EAST = new Set(['BOS', 'BUF', 'DET', 'FLA', 'MTL', 'OTT', 'TBL', 'TOR', 'CAR', 'CBJ', 'NJD', 'NYI', 'NYR', 'PHI', 'PIT', 'WSH']);
+const PR_COLS = [['rating', 'Rating'], ['gd', 'Goal diff'], ['gf', 'GF'], ['ga', 'GA'], ['pts', 'Pts']];
+const LUCK = 0.5;   // goals vs xG gap per game that earns a lucky / unlucky tag
+function powerTable(list, ui) {
+  const rows = list.filter(t => ui.conf === 'all' || (ui.conf === 'east') === NHL_EAST.has(t.abbr))
+    .slice().sort((x, y) => ui.sort === 'ga' ? x.ga - y.ga : y[ui.sort] - x[ui.sort]);
+  const byRating = list.slice().sort((x, y) => y.rating - x.rating), rank = new Map(byRating.map((t, i) => [t.abbr, i + 1]));
+  const n = list.length, max = Math.max(...list.map(t => Math.abs(t.rating)));
+  const tier = r => r <= n / 3 ? 'top' : r > 2 * n / 3 ? 'bot' : '';
+  const head = PR_COLS.map(([k, l]) => `<th class="${k === 'rating' ? 'pr-r' : 'num pr-n'}${k === 'pts' ? ' pr-pts' : ''}${k === 'gf' || k === 'ga' ? ' pr-gfa' : ''}"><button class="pr-sort${ui.sort === k ? ' on' : ''}" data-sort="${k}">${l}${ui.sort === k ? ' ▾' : ''}</button></th>`).join('');
+  return `<table class="pr-table"><thead><tr><th class="num">#</th><th>Team</th>${head}<th class="pr-g">Usual goalie</th></tr></thead><tbody>
+    ${rows.map(t => { const r = rank.get(t.abbr), w = Math.abs(t.rating) / max * 50;
+      return `<tr class="${tier(r)}" style="--tc:${esc(NHL_COLORS[t.abbr] || '#3a4a5c')}">
+        <td class="num pr-rank">${r}</td>
+        <td><div class="pr-team"><img class="logo" src="${esc(t.logo)}" alt=""><div><b>${esc(t.nick)}</b><span class="mut num">${t.w}-${t.l}-${t.otl} · ${t.pts} pts</span>${t.luck <= -LUCK ? '<span class="pr-luck un" title="Scoring less than its chances suggest">unlucky</span>' : t.luck >= LUCK ? '<span class="pr-luck lk" title="Scoring more than its chances suggest">lucky</span>' : ''}</div></div></td>
+        <td class="pr-r"><span class="num ${t.rating >= 0 ? 'pos' : 'neg'}">${sgn(t.rating, 2)}</span>
+          <span class="pr-bar"><i style="${t.rating >= 0 ? `left:50%;width:${w}%` : `right:50%;width:${w}%`}" class="${t.rating >= 0 ? 'p' : 'n'}"></i></span></td>
+        <td class="num pr-n"><span class="${t.gd >= 0 ? 'pos' : 'neg'}">${sgn(t.gd, 2)}</span><span class="pr-xg mut">xG ${sgn(t.xgd, 2)}</span></td>
+        <td class="num pr-n pr-gfa">${fmt(t.gf, 2)}</td><td class="num pr-n pr-gfa">${fmt(t.ga, 2)}</td><td class="num pr-n pr-pts">${t.pts}</td>
+        <td class="pr-g">${esc(t.goalie || '—')} <span class="num ${t.goalie_rating > .02 ? 'pos' : t.goalie_rating < -.02 ? 'neg' : 'mut'}">${sgn(t.goalie_rating * 100, 0)}%</span></td></tr>`; }).join('')}
+    </tbody></table>`;
+}
+
+function renderNHLPower() {
+  const P = S.nhl && S.nhl.power;
+  if (!P || !P.length) { $app.innerHTML = `<div class="page-head"><div><h1>🏒 NHL <span class="tag beta">BETA</span></h1></div></div>${nhlViews('power')}<div class="empty">Power ratings are built at the first NHL run of the day.</div>`; return; }
+  const list = P.map(t => ({ ...t, nick: nick(t.name), luck: has(t.gd) && has(t.xgd) ? t.gd - t.xgd : 0 }));
+  const ui = S.ui.nhlPower = S.ui.nhlPower || { conf: 'all', sort: 'rating' };
+  $app.innerHTML = `<div class="page-head"><div><h1>🏒 NHL <span class="tag beta">BETA</span></h1>
+      <div class="sub">Power ratings · through ${esc(niceDate(P[0].as_of, { month: 'short', day: 'numeric' }))}</div></div></div>
+    ${nhlViews('power')}
+    <p class="pr-intro mut">Expected goal difference per game vs an average team. <b>Goal diff</b> is the actual result.</p>
+    <div class="controls">${[['all', 'All'], ['east', 'East'], ['west', 'West']].map(([k, l]) => `<button class="chip${ui.conf === k ? ' on' : ''}" data-conf="${k}">${l}</button>`).join('')}</div>
+    <div class="pr-wrap">${powerTable(list, ui)}</div>`;
+  $app.querySelectorAll('[data-conf]').forEach(b => b.onclick = () => { ui.conf = b.dataset.conf; renderNHLPower(); });
+  $app.querySelectorAll('[data-sort]').forEach(b => b.onclick = () => { ui.sort = b.dataset.sort; renderNHLPower(); });
+}
 // Results: every beta pick from the current model, newest first, with record / units / ROI by market
 function renderNHLResults() {
   if (!S.nhl) { renderSoon('nhl'); return; }
