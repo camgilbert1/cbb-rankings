@@ -1473,7 +1473,7 @@ function cbbPlays(mk, day = S.meta.today) {
     const game = `${shortName(g.away)} @ ${shortName(g.home)}`, time = etTime(g.time).replace(' ET', '');
     if (mk === 'h1') {
       const p = h1Pick(g); if (!p) return null;
-      return { go, logo: g.home.logo, pick: `${p.over ? 'Over' : 'Under'} ${fmt(p.line)} · 1H`, price: -110, game, time,
+      return { go, logo: g.home.logo, pick: `${p.over ? 'Over' : 'Under'} ${fmt(p.line)} · 1H`, price: -110, game, time, showGame: true,
         note: `${p.src} line · ${fmt(p.edge)} pts`, edge: pctS(p.prob), small: 'model', status: p.result || 'pick', w: p.prob };
     }
     const b = betOf(g, OFFICIAL, mk); if (!b) return null;
@@ -1505,7 +1505,7 @@ const playCard = (p, i) => `<div class="bb" data-play="${i}" style="--c:${esc(p.
   <div style="min-width:0"><div class="t">${esc(p.pick)}</div><div class="s"><b>${odds(p.price)}</b> · ${esc(p.game)}${p.time ? ' · ' + esc(p.time) : ''} · ${esc(p.note)}</div></div>
   <div class="r"><div class="e">${esc(p.edge)}<small>${esc(p.small)}</small></div><span class="st ${p.status}">${ST_LABEL[p.status] || p.status}</span></div></div>`;
 const miniCard = (p, i) => `<button type="button" class="mrow" data-play="${i}" style="--c:${esc(p.color || '#ff9f3a')}">${p.logo ? `<img src="${esc(p.logo)}" alt="">` : '<span></span>'}
-  <span class="mp">${esc(p.pick)}</span><span class="mo">${odds(p.price)}</span><span class="me ${p.status}">${p.status === 'W' || p.status === 'L' || p.status === 'P' ? ST_LABEL[p.status] : esc(p.edge)}</span></button>`;
+  <span class="mp">${esc(p.pick)}${p.showGame ? `<small class="mg">${esc(p.game)}${p.time ? ' · ' + esc(p.time) : ''}</small>` : ''}</span><span class="mo">${odds(p.price)}</span><span class="me ${p.status}">${p.status === 'W' || p.status === 'L' || p.status === 'P' ? ST_LABEL[p.status] : esc(p.edge)}</span></button>`;
 let PLAYS = [];
 function picksGroups(sport, sub) {
   const G = [];
