@@ -18,7 +18,7 @@ Model (backtested on 2025-26 and 2026-27 with monthly refits; calibrated within 
     over/under chances from a negative binomial (a Poisson with slightly fatter tails, fitted on the same data)
 Tested and dropped: arena scorer bias, opponent attempts allowed, game script, defensemen x opponent.
 
-Beta plays: the side our projection makes 60%+ likely locks at any run before puck drop, whatever the price (price recorded for units) (first lock per
+Beta plays: the side our projection makes 60%+ likely locks at any run from 4h before the day's first puck drop (Dec 11 2026) until the game starts, whatever the price (price recorded for units) (first lock per
 player per game stands). Lineups: each team's last lineup minus ESPN's Out / IR list, plus anyone DraftKings posts a
 line for who isn't listed out.
 """
@@ -48,7 +48,8 @@ PROPS_VERSION = 'sog1'      # stamped on every play; the site's props record cov
 EV_MIN = 0.06               # kept for display / history; no longer gates picks
 PROB_MIN = 0.60             # Dec 10 2026 (user): props pick on the projection, not the price: our side 60%+
                             # backtest (prop-line players, 2 seasons): said 60-65% -> hit 63.0%, 65-70% -> 66.2%
-H, K, HT = 40, 150, 10      # player decay (games), shrinkage (minutes), minutes decay (games)
+LOCK_HOURS = 4              # Dec 11 2026 (user): plays lock only within 4h of the day's first puck drop (like regulation)
+H, K, HT = 40, 150, 10     # player decay (games), shrinkage (minutes), minutes decay (games)
 FE = ['l_r', 'l_opp', 'l_tm', 'home', 'po', 'l_a', 'e_pp', 'pp_x_pen', 'b2b', 'opp_b2b', 'l_toichg', 'l_miss', 'l_ssn', 'l_ssn_a']
 TF = ['l_e10', 'l_e40', 'l_last', 'l_miss', 'e_pp', 'D', 'b2b', 'po', 'few_games']
 
@@ -340,10 +341,17 @@ def run(day, up, out_players, now=None):
     lg = pd.read_parquet(PROPS_LOG) if os.path.exists(PROPS_LOG) else pd.DataFrame()
     lg = lg[~lg['game_id'].isin(cur)] if len(lg) else lg
     pd.concat([lg, j], ignore_index=True).to_parquet(PROPS_LOG, index=False)
-    lock(j, now)
+    first = pd.to_datetime(pd.concat([keep, j], ignore_index=True)['start_utc'], utc=True).min()   # day's first puck drop
+    lock(j, now, first)
 
 
-def lock(j, now):
+def lock(j, now, first_drop=None):
+    # Dec 11 2026 (user): plays lock from the first run within LOCK_HOURS of the day's first puck drop (same window as
+    # regulation prices), so late scratches / line changes are known. Projections still show on the site before that.
+    if first_drop is not None and pd.Timestamp(now) < first_drop - pd.Timedelta(hours=LOCK_HOURS):
+        opens = (first_drop - pd.Timedelta(hours=LOCK_HOURS)).tz_convert('America/Denver')
+        print(f'props: plays lock from {opens:%I:%M %p} MT ({LOCK_HOURS}h before first puck drop); projections only this run')
+        return
     picks = pd.read_parquet(PROPS_PICKS) if os.path.exists(PROPS_PICKS) else pd.DataFrame(columns=['game_id', 'espn_id'])
     have = set(zip(picks['game_id'], picks['espn_id']))
     new = []
