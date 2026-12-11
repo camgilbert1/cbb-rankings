@@ -295,3 +295,8 @@ tr[id^="prop-"] { scroll-margin-top: 150px; }
 .mrow .tp5 { position: absolute; top: -5px; left: 30px; z-index: 1; }
 .mrow:has(.tp5) { border-left-width: 6px; }
 .tp5 { font: italic 900 10px/1 var(--bc); letter-spacing: .08em; text-transform: uppercase; background: var(--violet); color: #0b0d24; padding: 2px 4px 1px; }
+/* NHL page: picks grouped by start time */
+.ptime { font: 600 11px Barlow; letter-spacing: .14em; text-transform: uppercase; color: var(--blue); margin: 10px 0 5px; }
+.ptime:first-child { margin-top: 2px; }
+.pstack .pgame { font: italic 800 14px/1 var(--bc); text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 6px 0 1px; }
+.pstack .pgame:first-child { margin-top: 0; }

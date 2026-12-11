@@ -1495,7 +1495,7 @@ function nhlPlaysLocked(day = nhlDay()) {
   if (!S.nhl) return [];
   return S.nhl.games.filter(g => g.date === day).flatMap(g => (g.picks || []).map(p => {
     const t = p.side === 'home' ? g.home : p.side === 'away' ? g.away : g.home;
-    return { go: { hash: '#/nhl', id: `nhl-${g.id}` }, logo: t.logo, color: NHL_COLORS[t.abbr], pick: p.label, price: p.price, game: `${g.away.abbr} @ ${g.home.abbr}`,
+    return { start: g.time, go: { hash: '#/nhl', id: `nhl-${g.id}` }, logo: t.logo, color: NHL_COLORS[t.abbr], pick: p.label, price: p.price, game: `${g.away.abbr} @ ${g.home.abbr}`,
       time: nhlTime(g.time).replace(' ET', ''), note: (NHL_MKT[p.market] || p.market).toLowerCase(), edge: sgn(p.ev * 100) + '%', small: 'value', status: p.result || 'locked', w: p.ev };
   })).sort((x, y) => y.w - x.w);
 }
@@ -1543,7 +1543,17 @@ function injectPicks(sport, sub) {
     const cards = g.plays.map(p => { PLAYS.push(p); return (compact ? miniCard : playCard)(p, PLAYS.length - 1); }).join('');
     const rows = Math.min(per, Math.max(1, g.plays.length));
     const stack = g.title === '1H';   // 1H rows name the game, so they run full width, one under another
+    const byTime = sport === 'nhl' && g.title === 'Game lines';   // NHL page: picks grouped by start time
+    const timed = () => { let html = '', last = null, i0 = PLAYS.length - g.plays.length;
+      const home = p => (p.game || '').split('@').pop().trim();   // start time, then home team, then best pick first
+      let lastGame = null;
+      g.plays.map((p, i) => [p, i0 + i]).sort((a, b) => (a[0].start || '').localeCompare(b[0].start || '') || home(a[0]).localeCompare(home(b[0])) || b[0].w - a[0].w).forEach(([p, i]) => {
+        if (p.start !== last) { html += `${last === null ? '' : '</div>'}<div class="ptime">${esc(nhlTime(p.start))}</div><div class="pstack">`; last = p.start; lastGame = null; }
+        if (p.game !== lastGame) { html += `<div class="pgame">${esc(p.game)}</div>`; lastGame = p.game; }
+        html += miniCard(p, i); });
+      return html + (last === null ? '' : '</div>'); };
     const list = !g.plays.length ? `<div class="bb empty-play">${g.empty}</div>`
+      : byTime ? timed()
       : stack ? `<div class="pstack">${cards}</div>`
       : `<div class="swipe ${compact ? 'mini' : ''}" style="grid-template-rows:repeat(${rows}, auto)">${cards}</div>`;
     if (sport === 'home') {   // Home: each sport / market is its own collapsible bar
@@ -1553,7 +1563,7 @@ function injectPicks(sport, sub) {
           <span class="pgb">${b ? `${esc(b.pick)} <em>${esc(b.edge)}</em>` : 'none locked yet'}</span><span class="pgc">${go ? '▴' : '▾'}</span></button>
         ${go ? `<div class="pgbody">${list}</div>` : ''}</div>`;
     }
-    return `<div class="pgroup"><div class="pgh"><h3><span>${g.sp} ·</span> ${g.title}</h3><span class="n">${g.plays.length}</span>${g.plays.length > per && !stack ? '<span class="sw">swipe ›</span>' : ''}</div>
+    return `<div class="pgroup"><div class="pgh"><h3><span>${g.sp} ·</span> ${g.title}</h3><span class="n">${g.plays.length}</span>${g.plays.length > per && !stack && !byTime ? '<span class="sw">swipe ›</span>' : ''}</div>
       ${list}</div>`;
   }).join('');
   const tiles = true ? '' : `<div class="ptiles">${G.map(g => { const b = g.plays[0];
