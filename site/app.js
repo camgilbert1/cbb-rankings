@@ -574,7 +574,7 @@ function renderNHLPower() {
 // Props (NHLProps.py): DraftKings shots-on-goal lines (from ESPN's odds feed) vs our projection. Beta: a side locks at
 // any run before puck drop once its value is 6%+ and is tracked; no official picks.
 function propRow(p, evMin, logos) {
-  const evO = p.ev_over, evU = p.ev_under, best = has(evO) && evO >= (evU ?? -1) ? 'over' : 'under';
+  const evO = p.ev_over, evU = p.ev_under, best = has(p.p_over) && p.p_over > 0.5 ? 'over' : 'under';   // the side we think is more likely
   const side = p.locked || best, ev = side === 'over' ? evO : evU, price = side === 'over' ? p.over : p.under;
   const hot = p.locked || (has(ev) && ev >= evMin), pct = x => Math.round(x * 100) + '%';
   const play = !has(p.exp_sog) ? '<span class="mut small">not projected</span>'
@@ -608,7 +608,7 @@ function renderNHLProps() {
   if (!P) { $app.innerHTML = `${head('')}<div class="empty">Props are built at the next NHL run.</div>`; return; }
   const ui = S.ui.nhlProps = S.ui.nhlProps || { view: 'all' };   // redesign: value plays are in Picks above
   const L = P.slate || [], logos = P.logos || {}, evMin = P.ev_min ?? 0.06;
-  const isVal = p => p.locked || Math.max(p.ev_over ?? -1, p.ev_under ?? -1) >= evMin;
+  const isVal = p => p.locked || (has(p.p_over) && p.p_over !== 0.5 && (p.p_over > 0.5 ? p.ev_over : p.ev_under) >= evMin);   // more-likely side, 6%+ value
   const nVal = L.filter(isVal).length, r = P.record;
   const chips = [['value', `Value (${nVal})`], ['all', `All (${L.length})`], ['results', 'Results']]
     .map(([k, l]) => `<button class="chip${ui.view === k ? ' on' : ''}" data-pv="${k}">${l}</button>`).join('');

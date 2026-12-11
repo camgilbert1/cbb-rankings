@@ -18,7 +18,7 @@ Model (backtested on 2025-26 and 2026-27 with monthly refits; calibrated within 
     over/under chances from a negative binomial (a Poisson with slightly fatter tails, fitted on the same data)
 Tested and dropped: arena scorer bias, opponent attempts allowed, game script, defensemen x opponent.
 
-Beta plays: a side locks at any run before puck drop once its value is 6%+ at DraftKings' price (first lock per
+Beta plays: the side we think is more likely (over 50%) locks at any run before puck drop once its value is 6%+ at DraftKings' price (first lock per
 player per game stands). Lineups: each team's last lineup minus ESPN's Out / IR list, plus anyone DraftKings posts a
 line for who isn't listed out.
 """
@@ -348,7 +348,11 @@ def lock(j, now):
     for _, r in j.iterrows():
         if r['exp_sog'] != r['exp_sog'] or (r['game_id'], r['espn_id']) in have or pd.Timestamp(r['start_utc']) <= pd.Timestamp(now):
             continue
-        side = 'over' if r['ev_over'] >= r['ev_under'] else 'under'
+        # only the side we think is MORE likely (Dec 10 2026, user: bet the projection, not the price), and it still
+        # needs 6%+ value at DraftKings' price; otherwise no play
+        side = 'over' if r['p_over'] > 0.5 else 'under'
+        if (r['p_over'] if side == 'over' else 1 - r['p_over']) <= 0.5:
+            continue
         e = r['ev_' + side]
         if e < EV_MIN:
             continue
