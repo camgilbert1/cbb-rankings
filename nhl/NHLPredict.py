@@ -194,7 +194,7 @@ UPDATED = os.path.join(R.ROOT, 'updated.json')                 # ET date of the 
 # confirms: Kraken's Kokko stayed "Expected" all day Dec 8 and started). Morning "Expected" can be wrong (3 of 20 on
 # Dec 8), so earlier runs still wait for Confirmed.
 EV_MIN = 0.03              # value of 3%+ at the price shown when the pick locks
-EV_MIN_PL = 0.06           # puck line needs 6%+ (Dec 9 2026: backtest +1.2% ROI at 6%, -2.8% at 3%; user chose 6%)
+EV_MIN_PL = 0.06           # puck line needs 6%+ (Dec 9 2026: backtest +1.2% ROI at 6%, -2.8% at 3%; user chose 6%); on the market blend since Dec 11
 EV_MIN_ML = 0.03           # moneyline: 3%+ on the market blend below (was 6% on our number alone, same day)
 # Market blend for moneyline picks (Dec 10 2026, user approved): P = BLEND_W x our calibrated chance + (1 - BLEND_W) x
 # DraftKings' no-vig chance. Decides ML picks only; the model never sees market prices. Walk-forward, 3,709 games:
@@ -224,7 +224,7 @@ KEEP = ['game_date', 'game_id', 'start_utc', 'away_abbrev', 'home_abbrev', 'pred
         'away_goalie_rating', 'home_goalie', 'home_goalie_status', 'home_goalie_rating', 'away_b2b', 'home_b2b',
         'away_lineup', 'home_lineup', 'model', 'run_utc',
         'pl_home', 'pl_odds_home', 'pl_odds_away', 'p_pl_home', 'ev_pl_home', 'ev_pl_away',
-        'p_reg_home', 'p_reg_draw', 'p_reg_away', 'reg_book', 'reg_home', 'reg_draw', 'reg_away', 'ev_reg_home', 'ev_reg_away',
+        'p_pl_home_raw', 'mkt_pl_home', 'p_reg_home', 'p_reg_draw', 'p_reg_away', 'reg_book', 'reg_home', 'reg_draw', 'reg_away', 'ev_reg_home', 'ev_reg_away',
         'reg_watch']
 
 
@@ -444,7 +444,12 @@ def predict(day=None, update=None, save=False):
     for c in ('pl_home', 'pl_odds_home', 'pl_odds_away'):
         j[c] = pd.to_numeric(pd.Series([lines.get((hh, aa), {}).get(c) for hh, aa in zip(j['home_abbrev'], j['away_abbrev'])],
                                        index=j.index), errors='coerce')
-    j['p_pl_home'] = np.where(j['pl_home'] < 0, j['p_h2'], np.where(j['pl_home'] > 0, 1 - j['p_a2'], np.nan))
+    j['p_pl_home_raw'] = np.where(j['pl_home'] < 0, j['p_h2'], np.where(j['pl_home'] > 0, 1 - j['p_a2'], np.nan))
+    # Dec 11 2026 (user chose): puck line uses the same 50/50 market blend as the moneyline (our chance x DraftKings
+    # no-vig puck line chance). Raw fired on 18-39% of games at 6%+, -1.3% ROI over 3 seasons; blended 1-6% of games,
+    # +3.4%, and log loss better than raw every season. Decides PL picks / site value only; the model never sees prices.
+    j['mkt_pl_home'] = [_novig(h, a) for h, a in zip(j['pl_odds_home'], j['pl_odds_away'])]
+    j['p_pl_home'] = BLEND_W * j['p_pl_home_raw'] + (1 - BLEND_W) * pd.to_numeric(j['mkt_pl_home'], errors='coerce')
     j['ev_pl_home'] = [ev(p, m) for p, m in zip(j['p_pl_home'], j['pl_odds_home'])]
     j['ev_pl_away'] = [ev(1 - p, m) for p, m in zip(j['p_pl_home'], j['pl_odds_away'])]
     if save:
