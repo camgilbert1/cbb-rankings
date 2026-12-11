@@ -321,3 +321,5 @@ tr[id^="prop-"] { scroll-margin-top: 150px; }
 .pp-mkt .pp-mt { appearance: none; border: 0; background: var(--panel); color: var(--muted); font: 700 14px Barlow; letter-spacing: .1em; text-transform: uppercase; padding: 9px 22px; cursor: pointer; }
 .pp-mkt .pp-mt + .pp-mt { border-left: 2px solid var(--line-2); }
 .pp-mkt .pp-mt.on { background: var(--violet); color: #0b0d24; }
+.pp-mkt.pp-grp { margin-bottom: 8px; }
+.pp-mkt.pp-grp .pp-mt { font-size: 15px; padding: 10px 26px; }

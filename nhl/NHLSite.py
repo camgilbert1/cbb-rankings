@@ -14,6 +14,7 @@ import re
 import sys
 from datetime import datetime, timedelta, timezone
 
+import numpy as np
 import pandas as pd
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -117,7 +118,8 @@ def _props(market='sog'):
     if 'exp' not in picks:
         picks = picks.assign(exp=picks.get('exp_sog'))
     picks = picks.assign(exp=picks['exp'].fillna(picks['exp_sog']) if 'exp_sog' in picks else picks['exp'],
-                         stat=picks['pts'] if market == 'pts' and 'pts' in picks else picks.get('sog'))
+                         stat=(picks['stat'] if 'stat' in picks else pd.Series(np.nan, index=picks.index)).fillna(
+                             (picks['pts'] if market == 'pts' and 'pts' in picks else picks['sog']) if 'sog' in picks else np.nan))
     if not len(sl) and not len(picks):
         return None
     locked = {(g, e, float(ln)): s for g, e, ln, s in zip(picks['game_id'], picks['espn_id'], picks['line'], picks['side'])}   # by line: a ladder rung is its own row
@@ -170,7 +172,7 @@ def build(out_dir, bust=False):
     out = {'updated': datetime.now(timezone.utc).isoformat(timespec='seconds'),
            'last_run': max((g['run_utc'] for g in games if g['run_utc']), default=None), 'games': games,
            'record': _record(picks) if len(picks) else None, 'model_version': NHLStore.MODEL_VERSION,
-           'history': out_hist, 'power': _power(), 'props': _props('sog'), 'props_pts': _props('pts')}
+           'history': out_hist, 'power': _power(), 'props': _props('sog'), 'props_pts': _props('pts'), 'props_sv': _props('sv')}
     os.makedirs(out_dir, exist_ok=True)
     with open(os.path.join(out_dir, 'nhl.json'), 'w', encoding='utf-8') as fh:
         json.dump(out, fh, ensure_ascii=False, separators=(',', ':'))

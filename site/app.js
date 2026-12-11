@@ -574,11 +574,13 @@ function renderNHLPower() {
 // (S.nhl.props) and points (S.nhl.props_pts, Dec 11 2026). Beta: the side we make 60%+ likely locks (from 4h before
 // the day's first puck drop) and is tracked, each market with its own record; no official picks.
 const PROP_MK = { sog: { tab: 'SOG', name: 'Shots on goal', stat: 'Shots', note: 'shots', unit: 'SOG', what: 'shots' },
-                  pts: { tab: 'Points', name: 'Points', stat: 'Pts', note: 'points', unit: 'pts', what: 'points' } };
-const nhlProps = mk => S.nhl && (mk === 'pts' ? S.nhl.props_pts : S.nhl.props);
+                  pts: { tab: 'Points', name: 'Points', stat: 'Pts', note: 'points', unit: 'pts', what: 'points' },
+                  sv: { tab: 'Saves', name: 'Goalie saves', stat: 'Saves', note: 'saves', unit: 'saves', what: 'goalie saves' } };
+const nhlProps = mk => S.nhl && (mk === 'pts' ? S.nhl.props_pts : mk === 'sv' ? S.nhl.props_sv : S.nhl.props);
+const propMk = ui => ui.grp === 'gk' ? 'sv' : ui.mkt === 'pts' ? 'pts' : 'sog';   // Props: Skaters (SOG / Points) | Goalies (Saves)
 const isRung = p => p.kind === 'ladder';   // milestone ladder rung "N+": an over N - 0.5 with no under (Dec 11 2026)
 const propBet = (p, side, mk) => isRung(p) ? `${Math.round(p.line + 0.5)}+ ${PROP_MK[mk].unit}` : `${side === 'over' ? 'Over' : 'Under'} ${fmt(p.line, 1)} ${PROP_MK[mk].unit}`;
-const propId = (mk, gid, player, p) => `prop-${mk === 'pts' ? 'pts-' : ''}${gid}-${T_(player)}${p && isRung(p) ? '-r' + Math.round(p.line + 0.5) : ''}`;
+const propId = (mk, gid, player, p) => `prop-${mk === 'sog' ? '' : mk + '-'}${gid}-${T_(player)}${p && isRung(p) ? '-r' + Math.round(p.line + 0.5) : ''}`;
 const propBlendEv = p => has(p.ev_bl_over) ? (has(p.ev_bl_under) ? Math.max(p.ev_bl_over, p.ev_bl_under) : p.ev_bl_over) : null;   // best side's value on the 50/50 blend (rungs: over only)
 function propRow(p, evMin, logos, rank, mk) {   // evMin = the pick bar on blended value (ev_min_blend), rank = place in tonight's ranking
   const best = has(p.ev_bl_over) ? (!has(p.ev_bl_under) || p.ev_bl_over >= p.ev_bl_under ? 'over' : 'under') : (has(p.p_over) && p.p_over > 0.5 ? 'over' : 'under');
@@ -612,10 +614,12 @@ function propsResults(P, mk) {
 }
 function renderNHLProps() {
   const ui = S.ui.nhlProps = S.ui.nhlProps || { view: 'value' };   // opens on tonight's picks, best first
-  const mk = ui.mkt === 'pts' ? 'pts' : 'sog', M = PROP_MK[mk], P = nhlProps(mk);
-  const tabs = `<div class="pp-mkt">${Object.entries(PROP_MK).map(([k, m]) => `<button type="button" class="pp-mt${k === mk ? ' on' : ''}" data-pm="${k}">${m.tab}</button>`).join('')}</div>`;
+  const mk = propMk(ui), M = PROP_MK[mk], P = nhlProps(mk);
+  const grp = `<div class="pp-mkt pp-grp">${[['sk', 'Skaters'], ['gk', 'Goalies']].map(([k, l]) => `<button type="button" class="pp-mt${(ui.grp === 'gk' ? 'gk' : 'sk') === k ? ' on' : ''}" data-pg="${k}">${l}</button>`).join('')}</div>`;
+  const tabs = grp + (mk === 'sv' ? '' : `<div class="pp-mkt">${['sog', 'pts'].map(k => `<button type="button" class="pp-mt${k === mk ? ' on' : ''}" data-pm="${k}">${PROP_MK[k].tab}</button>`).join('')}</div>`);
   const head = sub => `<div class="page-head"><div><h1>NHL <em>props</em> <span class="tag beta">BETA</span></h1>${sub ? `<div class="sub">${sub}</div>` : ''}</div></div>${nhlViews('props')}${tabs}${nhlScoreboard('props')}`;
-  const wire = () => $app.querySelectorAll('[data-pm]').forEach(b => b.onclick = () => { ui.mkt = b.dataset.pm; renderNHLProps(); });
+  const wire = () => { $app.querySelectorAll('[data-pm]').forEach(b => b.onclick = () => { ui.mkt = b.dataset.pm; renderNHLProps(); });
+    $app.querySelectorAll('[data-pg]').forEach(b => b.onclick = () => { ui.grp = b.dataset.pg; renderNHLProps(); }); };
   if (!P) { $app.innerHTML = `${head('')}<div class="empty">${M.name} props are built at the next NHL run.</div>`; wire(); return; }
   const L = P.slate || [], logos = P.logos || {}, evMin = P.ev_min_blend ?? 0.05;
   const sideP = p => has(p.ev_bl_over) ? (p.locked ? (p.locked === 'over' ? p.ev_bl_over : p.ev_bl_under) : propBlendEv(p)) : -1;
@@ -1530,7 +1534,7 @@ function nhlPlaysLocked(day = nhlDay()) {
 }
 function propPlays() {   // shots and points props locked today, one list, best % first
   const day = nhlDay(), out = [];
-  for (const mk of ['sog', 'pts']) {
+  for (const mk of ['sog', 'pts', 'sv']) {
     const P = nhlProps(mk); if (!P) continue;
     const gid = {};
     (P.slate || []).forEach(r => { gid[r.player + '|' + r.team] = r.game_id; });
@@ -1612,7 +1616,7 @@ function injectPicks(sport, sub) {
 }
 function goTo(go) {
   S.ui.scrollTo = go.id;
-  if (go.mkt) S.ui.nhlProps = { ...(S.ui.nhlProps || { view: 'value' }), mkt: go.mkt };   // props: open the right sub tab
+  if (go.mkt) S.ui.nhlProps = { ...(S.ui.nhlProps || { view: 'value' }), grp: go.mkt === 'sv' ? 'gk' : 'sk', ...(go.mkt === 'sv' ? {} : { mkt: go.mkt }) };   // props: open the right tab
   if (location.hash === go.hash) route(); else location.hash = go.hash;
 }
 // Game of the night: the most intriguing game = both teams good x close game (CBB: our v3 ranks; NHL: power ranks)
@@ -1711,7 +1715,7 @@ function nhlScoreboard(kind) {
   if (!S.nhl) return '';
   const day = nhlDay(), t0 = new Date(day + 'T12:00:00Z'), wk = new Set();
   for (let i = 1; i <= 7; i++) { const d = new Date(t0); d.setUTCDate(t0.getUTCDate() - i); wk.add(d.toISOString().slice(0, 10)); }
-  const pmk = (S.ui.nhlProps || {}).mkt === 'pts' ? 'pts' : 'sog';   // props board follows the SOG / Points sub tab
+  const pmk = propMk(S.ui.nhlProps || {});   // props board follows the Skaters (SOG / Points) / Goalies tab
   const H = kind === 'props' ? ((nhlProps(pmk) || {}).history || []).map(p => ({ ...p, market: 'prop' })) : (S.nhl.history || []);
   const tally = ps => { const s = { w: 0, l: 0, p: 0, units: 0, pend: 0 };
     for (const p of ps) { if (!p.result) { s.pend++; continue; } if (p.result === 'V') continue;
@@ -1743,7 +1747,7 @@ function nhlScoreboard(kind) {
    official results. Regulation picks lose if the game went to OT / shootout; a prop player who didn't dress is void. */
 const NHL_ESPN_ABBR = { NJ: 'NJD', SJ: 'SJS', TB: 'TBL', LA: 'LAK', UTAH: 'UTA', MON: 'MTL', CLS: 'CBJ' };
 const NLIVE = { finals: {}, box: {}, at: null, timer: null };   // box: game -> player -> { sog, pts }
-const allPropHist = () => [...((S.nhl.props || {}).history || []), ...((S.nhl.props_pts || {}).history || [])];
+const allPropHist = () => ['props', 'props_pts', 'props_sv'].flatMap(k => (S.nhl[k] || {}).history || []);
 async function fetchNhlLive() {
   const day = S.nhl && nhlDay(); if (!day) return;
   const sb = await fetch(`https://site.api.espn.com/apis/site/v2/sports/hockey/nhl/scoreboard?dates=${day.replace(/-/g, '')}`, { cache: 'no-store' }).then(r => r.json());
@@ -1762,6 +1766,8 @@ async function fetchNhlLive() {
         for (const tp of s.boxscore.players || []) for (const grp of tp.statistics || []) {
           const L = grp.labels || [], i = L.indexOf('S'), g = L.indexOf('G'), a = L.indexOf('A');   // "S" = shots on goal (checked against the NHL box score)
           if (i >= 0) for (const x of grp.athletes || []) m[x.athlete.displayName] = { sog: +x.stats[i], pts: (+x.stats[g] || 0) + (+x.stats[a] || 0) };
+          const v = L.indexOf('SV');                           // goalies: saves
+          if (v >= 0) for (const x of grp.athletes || []) m[x.athlete.displayName] = { sv: +x.stats[v] };
         }
         NLIVE.box[key] = m;
       }
@@ -1790,7 +1796,8 @@ function applyNhlLive() {
     if (!NLIVE.finals[key] || !m) continue;
     const b = m[p.player];
     if (b === undefined) { p.result = 'V'; p.units_won = 0; p.live = true; continue; }
-    const s = p.market === 'pts' ? b.pts : b.sog;
+    const s = p.market === 'pts' ? b.pts : p.market === 'sv' ? b.sv : b.sog;
+    if (s === undefined || Number.isNaN(s)) { p.result = 'V'; p.units_won = 0; p.live = true; continue; }
     p.stat = s; setR(p, (s > p.line) === (p.side === 'over') ? 'W' : 'L');
   }
 }

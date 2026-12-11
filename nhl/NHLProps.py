@@ -52,9 +52,11 @@ BLEND_W = 0.5               # Dec 11 2026 (user, after Sushi Bet showed 2 plays 
 EV_MIN_BLEND = 0.05         # at DraftKings' price on P = 50% ours + 50% DraftKings no-vig is 5%+ (as ML / puck line).
                             # Every price-based rule leans under: DraftKings prices overs high (its shots lines ran ~4%
                             # above actual shots while ours matched). Milestone ladders (alt overs) are the next step.
-VERSION = {'sog': PROPS_VERSION, 'pts': PTS_VERSION}
+SV_VERSION = 'sv1'          # goalie saves props (Dec 11 2026): own version and record
+VERSION = {'sog': PROPS_VERSION, 'pts': PTS_VERSION, 'sv': SV_VERSION}
 # ESPN propBets type names: (over/under market, milestone ladder used to tell the over price from the under)
-MARKETS = {'sog': ('Total Shots on Goal', 'Shots on Goal Milestones'), 'pts': ('Total Points', 'Points Milestones')}
+MARKETS = {'sog': ('Total Shots on Goal', 'Shots on Goal Milestones'), 'pts': ('Total Points', 'Points Milestones'),
+           'sv': ('Total Saves', 'Goalkeeper Saves Milestones')}
 EV_MIN = 0.06               # kept for display / history; no longer gates picks
 PROB_MIN = 0.60             # Dec 10 2026 (user): props pick on the projection, not the price: our side 60%+
                             # backtest (prop-line players, 2 seasons): said 60-65% -> hit 63.0%, 65-70% -> 66.2%
@@ -220,6 +222,73 @@ def p_over(mu, line, a):
     return 1 - stats.nbinom.cdf(np.floor(line), r, r / (r + mu))
 
 
+# ---------------------------------------------------------------- goalie saves (Dec 11 2026)
+# expected saves = Poisson regression on: league shots level, own team's shots allowed and the opponent's shots for
+# (decayed, shrunk), our game model's expected goals both ways, the goalie's decayed save % (shrunk, 1500 shots),
+# home, back-to-backs. Chances over a line come from the training residuals (empirical): pulled starters give saves
+# a long low tail that a negative binomial gets wrong (it was ~4 points too low on overs). Walk-forward 3 seasons:
+# calibrated (said 57.5% -> 57.1%, 62.5% -> 61.7%), log loss 0.689 vs coin flip 0.693 (saves are hard to call).
+SV_FE = ['l_lg', 'l_sa', 'l_osf', 'l_ol', 'l_wl', 'l_sv', 'home', 'b2b', 'o_b2b']
+KSV = 1500
+SV_RES = None      # training residuals (saves - mu) / sqrt(mu), set by saves_predict
+
+
+def saves_predict(tonight, lam):
+    """tonight: rows game_id, team_id, goalie_id, home_id, away_id, season, start_utc, game_date (the goalie DraftKings
+    has a saves line for). lam: game_id -> lam / lam_a (out of sample for past games). Returns tonight with exp_sv."""
+    global SV_RES
+    g = pd.read_parquet(os.path.join(ROOT, 'games.parquet'))
+    g = g[g['game_type'].isin([2, 3])]
+    gl = pd.read_parquet(os.path.join(ROOT, 'goalies.parquet'))
+    gl = gl.merge(g[['game_id', 'season', 'start_utc', 'game_date', 'home_id', 'away_id']], on='game_id')
+    gl = gl[~gl['game_id'].isin(tonight['game_id'])]
+    tm = gl.groupby(['game_id', 'team_id'], as_index=False).agg(sa=('shots_against', 'sum'))
+    tn = tonight[['game_id', 'team_id']].drop_duplicates()
+    games = pd.concat([g[['game_id', 'start_utc', 'game_date', 'season', 'home_id', 'away_id']],
+                       tonight[['game_id', 'start_utc', 'game_date', 'season', 'home_id', 'away_id']]]).drop_duplicates('game_id')
+    both = pd.concat([tm, *[tonight[['game_id', 'home_id']].rename(columns={'home_id': 'team_id'}),
+                            tonight[['game_id', 'away_id']].rename(columns={'away_id': 'team_id'})]]).drop_duplicates(['game_id', 'team_id'])
+    tm = both.merge(games, on='game_id')
+    tm['opp'] = np.where(tm['team_id'] == tm['home_id'], tm['away_id'], tm['home_id'])
+    tm = tm.merge(tm[['game_id', 'team_id', 'sa']].rename(columns={'team_id': 'opp', 'sa': 'sf'}), on=['game_id', 'opp'])
+    tm = tm.sort_values(['start_utc', 'game_id']).reset_index(drop=True)
+    lg = tm['sa'].shift().rolling(1000, min_periods=200).mean().ffill().bfill()
+    f = _dsum(tm.fillna({'sa': 0, 'sf': 0}), 'team_id', ['sa', 'sf'], 20)
+    tm['r_sa'] = (f['sa'] + lg * 5) / (f['_n'] + 5) / lg
+    tm['r_sf'] = (f['sf'] + lg * 5) / (f['_n'] + 5) / lg
+    tm['lg'] = lg
+    tm['b2b'] = (tm.groupby('team_id')['game_date'].transform(lambda x: pd.to_datetime(x).diff().dt.days) == 1).astype(int)
+    tm = tm.merge(tm[['game_id', 'team_id', 'r_sf', 'b2b']].rename(columns={'team_id': 'opp', 'r_sf': 'o_sf', 'b2b': 'o_b2b'}),
+                  on=['game_id', 'opp'])
+    st = gl[gl['starter'] == True][['game_id', 'team_id', 'goalie_id', 'saves', 'shots_against', 'start_utc', 'season']]  # noqa: E712
+    st = pd.concat([st, tonight[['game_id', 'team_id', 'goalie_id', 'start_utc', 'season']]], ignore_index=True)
+    st = st.sort_values(['start_utc', 'game_id']).reset_index(drop=True)
+    lsv = (st['saves'].shift().rolling(3000, min_periods=500).sum() / st['shots_against'].shift().rolling(3000, min_periods=500).sum()).ffill().bfill()
+    d = _dsum(st.fillna({'saves': 0, 'shots_against': 0}), 'goalie_id', ['saves', 'shots_against'], 60)
+    sv = (d['saves'] + lsv * KSV) / (d['shots_against'] + KSV)
+    st['l_sv'] = np.log(sv / (1 - sv)) - np.log(lsv / (1 - lsv))
+    st = st.merge(tm[['game_id', 'team_id', 'home_id', 'r_sa', 'o_sf', 'lg', 'b2b', 'o_b2b']], on=['game_id', 'team_id'])
+    st = st.merge(lam[['lam', 'lam_a']], left_on='game_id', right_index=True, how='inner')
+    st['home'] = (st['team_id'] == st['home_id']).astype(int)
+    own, opp = np.where(st['home'] == 1, st['lam'], st['lam_a']), np.where(st['home'] == 1, st['lam_a'], st['lam'])
+    st['l_ol'] = np.log(opp / pd.Series(opp).groupby(st['season'].values).transform('mean').values)
+    st['l_wl'] = np.log(own / pd.Series(own).groupby(st['season'].values).transform('mean').values)
+    st['l_sa'], st['l_osf'], st['l_lg'] = np.log(st['r_sa']), np.log(st['o_sf']), np.log(st['lg'] / 30)
+    tr, new = st[st['saves'].notna()], st[st['saves'].isna()]
+    X = np.column_stack([np.ones(len(tr))] + [tr[c].values for c in SV_FE])
+    y = tr['saves'].values.astype(float)
+    b = _poisson(X, y, np.zeros(len(y)))
+    mu = np.exp(X @ b)
+    SV_RES = (y - mu) / np.sqrt(mu)
+    new = new.assign(exp_sv=np.exp(np.column_stack([np.ones(len(new))] + [new[c].values for c in SV_FE]) @ b))
+    return tonight.merge(new[['game_id', 'goalie_id', 'exp_sv']], on=['game_id', 'goalie_id'], how='left')
+
+
+def p_over_sv(mu, line):
+    """P(saves > line) from the training residuals."""
+    return float((mu + SV_RES * np.sqrt(mu) > line).mean()) if SV_RES is not None and mu == mu else np.nan
+
+
 def _fit_mean(p, line, a):
     """Mean whose chance of going over `line` is p (negative binomial with spread a); NaN if it can't be found."""
     try:
@@ -373,11 +442,11 @@ def slate(day, up, out_players, lam=None):
     if lines.empty:
         return lines
     s = _history()
-    lines = lines.merge(up[['game_id', 'home_abbrev', 'away_abbrev', 'home_id', 'away_id', 'game_date', 'start_utc']],
+    lines = lines.merge(up[['game_id', 'home_abbrev', 'away_abbrev', 'home_id', 'away_id', 'game_date', 'start_utc', 'season']],
                         on=['home_abbrev', 'away_abbrev'])
     recent = s[s['season'] == s['season'].max()].sort_values('start_utc').groupby('player_id').tail(1)
     recent = recent.assign(key=recent['name'].map(plain))[['player_id', 'team_id', 'key']]
-    m = lines.drop_duplicates(['game_id', 'espn_id']).merge(recent, on='key')
+    m = lines[lines['market'] != 'sv'].drop_duplicates(['game_id', 'espn_id']).merge(recent, on='key')
     m = m[(m['team_id'] == m['home_id']) | (m['team_id'] == m['away_id'])]
     m = m.drop_duplicates(['game_id', 'espn_id'], keep=False)          # ambiguous names stay unprojected
     lines = lines.merge(m[['game_id', 'espn_id', 'player_id', 'team_id']], on=['game_id', 'espn_id'], how='left')
@@ -387,13 +456,16 @@ def slate(day, up, out_players, lam=None):
     g = pd.read_parquet(os.path.join(ROOT, 'games.parquet'), columns=['home_id', 'home_abbrev', 'away_id', 'away_abbrev'])
     abbr = {**dict(zip(g['home_id'], g['home_abbrev'])), **dict(zip(g['away_id'], g['away_abbrev']))}
     j = lines.merge(pred[['game_id', 'player_id', 'pos', 'exp_toi', 'exp_sog', 'exp_pts']], on=['game_id', 'player_id'], how='left')
-    pts = j['market'] == 'pts'
-    j['exp'] = np.where(pts, j['exp_pts'], j['exp_sog'])               # this row's projection (shots or points)
-    j.loc[pts, 'exp_sog'] = np.nan
-    j = j.drop(columns=['exp_pts'])
+    j = _attach_saves(j, lam)
+    pts, sv = j['market'] == 'pts', j['market'] == 'sv'
+    j['exp'] = np.where(pts, j['exp_pts'], np.where(sv, j['exp_sv'], j['exp_sog']))   # this row's projection
+    j.loc[pts | sv, 'exp_sog'] = np.nan
+    j = j.drop(columns=['exp_pts', 'exp_sv'])
     j['team'] = j['team_id'].map(abbr)
+    a = {**a, 'sv': 0.044}                     # saves spread, only for ladder rungs' DraftKings fair chance
     j['alpha'] = j['market'].map(a)
-    j['p_over'] = [p_over(mu, ln, al) if mu == mu else np.nan for mu, ln, al in zip(j['exp'], j['line'], j['alpha'])]
+    j['p_over'] = [(p_over_sv(mu, ln) if mk == 'sv' else p_over(mu, ln, al)) if mu == mu else np.nan
+                   for mu, ln, al, mk in zip(j['exp'], j['line'], j['alpha'], j['market'])]
     o, u = j['over'].map(_imp), j['under'].map(_imp)
     j['mkt_over'] = o / (o + u)
     # ladder rungs have no under price to take the juice out: DraftKings' fair chance for "N+" comes from its main
@@ -412,10 +484,43 @@ def slate(day, up, out_players, lam=None):
     j['p_blend_over'] = BLEND_W * j['p_over'] + (1 - BLEND_W) * j['mkt_over']     # picks: 50/50 with DraftKings
     j['ev_bl_over'] = [ev(p, x) if p == p else np.nan for p, x in zip(j['p_blend_over'], j['over'])]
     j['ev_bl_under'] = [ev(1 - p, x) if p == p else np.nan for p, x in zip(j['p_blend_over'], j['under'])]
-    for mk, name in (('sog', 'shots'), ('pts', 'points')):
+    for mk, name in (('sog', 'shots'), ('pts', 'points'), ('sv', 'goalie saves')):
         jm = j[j['market'] == mk]
         print(f'props: {len(jm)} DraftKings {name} lines, {int(jm["exp"].notna().sum())} projected (spread alpha {a.get(mk, np.nan):.3f})')
-    return j.drop(columns=['home_id', 'away_id', 'key'])
+    return j.drop(columns=['home_id', 'away_id', 'key', 'season'], errors='ignore')
+
+
+def _attach_saves(j, lam):
+    """Goalie saves rows: match DraftKings' goalie to our goalie id (initial + last name, on one of the two teams),
+    then project his saves (saves_predict). Never raises: saves stay unprojected if anything is missing."""
+    j = j.assign(exp_sv=np.nan)
+    sv = j['market'] == 'sv'
+    if not sv.any() or lam is None:
+        return j
+    try:
+        gl = pd.read_parquet(os.path.join(ROOT, 'goalies.parquet'), columns=['game_id', 'team_id', 'goalie_id', 'name'])
+        last = gl.sort_values('game_id').groupby('goalie_id').tail(1)
+        last = last.assign(key=last['name'].map(plain))[['goalie_id', 'team_id', 'key']]
+        r = j[sv][['game_id', 'espn_id', 'key', 'home_id', 'away_id', 'season', 'start_utc', 'game_date']] if 'season' in j else None
+        if r is None:
+            g = pd.read_parquet(os.path.join(ROOT, 'games.parquet'), columns=['game_id', 'season'])
+            r = j[sv][['game_id', 'espn_id', 'key', 'home_id', 'away_id', 'start_utc', 'game_date']].merge(g, on='game_id', how='left')
+            r['season'] = r['season'].fillna(g['season'].max())
+        mm = r.drop_duplicates(['game_id', 'espn_id']).merge(last, on='key')
+        mm = mm[(mm['team_id'] == mm['home_id']) | (mm['team_id'] == mm['away_id'])].drop_duplicates(['game_id', 'espn_id'], keep=False)
+        pr = saves_predict(mm[['game_id', 'team_id', 'goalie_id', 'home_id', 'away_id', 'season', 'start_utc', 'game_date']].drop_duplicates(), lam)
+        mm = mm.merge(pr[['game_id', 'goalie_id', 'exp_sv']], on=['game_id', 'goalie_id'], how='left')
+        j = j.drop(columns=['exp_sv']).merge(mm[['game_id', 'espn_id', 'goalie_id', 'team_id', 'exp_sv']].rename(columns={'team_id': 'g_team'}),
+                                             on=['game_id', 'espn_id'], how='left')
+        g_rows = j['market'] == 'sv'
+        j.loc[g_rows, 'player_id'] = j.loc[g_rows, 'goalie_id']
+        j.loc[g_rows, 'team_id'] = j.loc[g_rows, 'g_team']
+        j.loc[g_rows, 'pos'] = 'G'
+        j.loc[~g_rows, 'exp_sv'] = np.nan
+        return j.drop(columns=['goalie_id', 'g_team'])
+    except Exception as e:
+        print(f'::warning::goalie saves projections failed: {type(e).__name__}: {e}')
+        return j
 
 
 def run(day, up, out_players, now=None, lam=None):
@@ -470,7 +575,7 @@ def lock(j, now, first_drop=None):
                     'side': side, 'price': price, 'prob': r['p_over'] if side == 'over' else 1 - r['p_over'],
                     'p_blend': r['p_blend_over'] if side == 'over' else 1 - r['p_blend_over'],
                     'exp_sog': r['exp_sog'], 'exp': r['exp'], 'ev': e, 'units': 1.0, 'locked_utc': now.isoformat(timespec='seconds'),
-                    'version': VERSION[r['market']], 'sog': np.nan, 'pts': np.nan, 'result': None, 'units_won': np.nan})
+                    'version': VERSION[r['market']], 'sog': np.nan, 'pts': np.nan, 'stat': np.nan, 'result': None, 'units_won': np.nan})
     if new:
         pd.concat([picks, pd.DataFrame(new)], ignore_index=True).to_parquet(PROPS_PICKS, index=False)
     print(f'props: {len(new)} beta plays locked this run')
@@ -479,39 +584,47 @@ def lock(j, now, first_drop=None):
 
 
 def grade():
-    """Results for finished games from the box scores: shots (market 'sog') or goals + assists ('pts'); a player who
-    didn't dress is void. Rows from before the points market are shots."""
+    """Results for finished games from the box scores: shots ('sog'), goals + assists ('pts') or a starting goalie's
+    saves ('sv'; a goalie who doesn't start is void, one pulled mid-game counts as books settle it). A skater who
+    didn't dress is void. Rows from before the market column are shots. 'stat' = the graded number."""
     g = pd.read_parquet(os.path.join(ROOT, 'games.parquet'), columns=['game_id'])
     sk = pd.read_parquet(os.path.join(ROOT, 'skaters.parquet'), columns=['game_id', 'player_id', 'sog', 'goals', 'assists'])
+    gk = pd.read_parquet(os.path.join(ROOT, 'goalies.parquet'), columns=['game_id', 'goalie_id', 'starter', 'saves'])
+    gk = gk[gk['starter'] == True].set_index(['game_id', 'goalie_id'])['saves']   # noqa: E712
     final = set(g['game_id'])
     sk = sk.set_index(['game_id', 'player_id'])
-    stat = {'sog': sk['sog'], 'pts': sk['goals'].fillna(0) + sk['assists'].fillna(0)}
+    stat = {'sog': sk['sog'], 'pts': sk['goals'].fillna(0) + sk['assists'].fillna(0), 'sv': gk}
     for path in (PROPS_PICKS, PROPS_LOG):
         if not os.path.exists(path):
             continue
         df = pd.read_parquet(path)
-        for c in ('sog', 'pts'):
+        mk = df['market'].fillna('sog') if 'market' in df else pd.Series('sog', index=df.index)
+        for c in ('sog', 'pts', 'stat'):
             if c not in df:
                 df[c] = np.nan
-        mk = df['market'].fillna('sog') if 'market' in df else pd.Series('sog', index=df.index)
-        todo = df['sog'].isna() & df['game_id'].isin(final) & df['player_id'].notna()
+        df['stat'] = df['stat'].fillna(df['sog'].where(mk == 'sog')).fillna(df['pts'].where(mk == 'pts'))   # older rows
+        todo = df['stat'].isna() & df['game_id'].isin(final) & df['player_id'].notna()
         if path == PROPS_PICKS:
             todo &= df['result'].isna()
         n = 0
         for i in df.index[todo]:
-            key = (df.at[i, 'game_id'], int(df.at[i, 'player_id']))
+            key, m = (df.at[i, 'game_id'], int(df.at[i, 'player_id'])), mk[i]
+            here = key in stat[m].index
+            if here:
+                x = int(stat[m].loc[key])
+                df.at[i, 'stat'] = x
+                if m != 'sv':
+                    df.at[i, 'sog'], df.at[i, 'pts'] = int(sk['sog'].loc[key]), int(stat['pts'].loc[key])
             if path == PROPS_PICKS:
-                if key not in sk.index:
+                if not here:
                     df.at[i, 'result'], df.at[i, 'units_won'] = 'V', 0.0
                 else:
-                    x = int(stat[mk[i]].loc[key])
                     won = (x > df.at[i, 'line']) == (df.at[i, 'side'] == 'over')
                     p = df.at[i, 'price']
-                    df.at[i, 'sog'], df.at[i, 'pts'], df.at[i, 'result'] = int(sk['sog'].loc[key]), int(stat['pts'].loc[key]), 'W' if won else 'L'
+                    df.at[i, 'result'] = 'W' if won else 'L'
                     df.at[i, 'units_won'] = df.at[i, 'units'] * ((100 / -p if p < 0 else p / 100) if won else -1.0)
                 n += 1
-            elif key in sk.index:
-                df.at[i, 'sog'], df.at[i, 'pts'] = int(sk['sog'].loc[key]), int(stat['pts'].loc[key])
+            elif here:
                 n += 1
         if n:
             df.to_parquet(path, index=False)
