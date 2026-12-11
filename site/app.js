@@ -240,8 +240,7 @@ const pickChip = (g, mk) => { const r = mk === 'h1' ? (h1Pick(liveGame(g)) || {}
 function finalBar(awayName, homeName, f, tag = 'Final', proj = null, dp = 1) {
   if (!f || !has(f.home) || !has(f.away)) return '';
   const side = (nm, sc, won, cls) => `<div class="fsb-t ${cls}${won ? ' w' : ''}"><span class="fsb-n">${esc(nm)}</span><b class="num">${sc}</b></div>`;
-  const pj = proj && has(proj.away) && has(proj.home)
-    ? `<span class="fsb-p num">proj ${fmt(proj.away, dp)} – ${fmt(proj.home, dp)}</span><span class="fsb-p num">total ${f.away + f.home} · proj ${fmt(proj.away + proj.home, dp)}</span>` : '';
+  const pj = `<span class="fsb-p num">total ${f.away + f.home}</span>`;   // projections sit right below on the card
   return `<div class="fsb">${side(awayName, f.away, f.away > f.home, 'a')}<div class="fsb-m"><span class="fsb-k">${esc(tag)}</span>${pj}</div>${side(homeName, f.home, f.home > f.away, 'h')}</div>`;
 }
 // CBB card bar: full game (Games page) or first half (1H page), with our projection under the label
