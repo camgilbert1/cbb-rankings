@@ -19,7 +19,7 @@ Model (backtested on 2025-26 and 2026-27 with monthly refits; calibrated within 
 Tested and dropped: arena scorer bias, opponent attempts allowed, game script, defensemen x opponent.
 
 Beta plays (Dec 11 2026): the side with 5%+ value at DraftKings' price on a 50/50 blend of our chance and DraftKings'
-no-vig chance locks at any run from 4h before the day's first puck drop until the game starts (first lock per
+no-vig chance locks at any run until the game starts (first lock per
 player per game stands). Lineups: each team's last lineup minus ESPN's Out / IR list, plus anyone DraftKings posts a
 line for who isn't listed out.
 """
@@ -60,7 +60,8 @@ MARKETS = {'sog': ('Total Shots on Goal', 'Shots on Goal Milestones'), 'pts': ('
 EV_MIN = 0.06               # kept for display / history; no longer gates picks
 PROB_MIN = 0.60             # Dec 10 2026 (user): props pick on the projection, not the price: our side 60%+
                             # backtest (prop-line players, 2 seasons): said 60-65% -> hit 63.0%, 65-70% -> 66.2%
-LOCK_HOURS = 4              # Dec 11 2026 (user): plays lock only within 4h of the day's first puck drop (like regulation)
+LOCK_HOURS = None           # None = plays lock at any run (user, Dec 11 2026 evening: value can show up any time of day;
+                            # the 4h-before-first-puck-drop window from that morning is off). A number turns it back on.
 H, K, HT = 40, 150, 10     # player decay (games), shrinkage (minutes), minutes decay (games)
 FE = ['l_r', 'l_opp', 'l_tm', 'home', 'po', 'l_a', 'e_pp', 'pp_x_pen', 'b2b', 'opp_b2b', 'l_toichg', 'l_miss', 'l_ssn', 'l_ssn_a']
 FP = ['l_off', 'l_rp', 'l_ix', 'l_xf', 'l_ssn_p', 'l_lam', 'e_pp', 'pp_x_pen', 'pp_q', 'home', 'b2b', 'opp_b2b', 'l_toichg', 'l_miss']
@@ -546,7 +547,7 @@ def run(day, up, out_players, now=None, lam=None):
 def lock(j, now, first_drop=None):
     # Dec 11 2026 (user): plays lock from the first run within LOCK_HOURS of the day's first puck drop (same window as
     # regulation prices), so late scratches / line changes are known. Projections still show on the site before that.
-    if first_drop is not None and pd.Timestamp(now) < first_drop - pd.Timedelta(hours=LOCK_HOURS):
+    if LOCK_HOURS is not None and first_drop is not None and pd.Timestamp(now) < first_drop - pd.Timedelta(hours=LOCK_HOURS):
         opens = (first_drop - pd.Timedelta(hours=LOCK_HOURS)).tz_convert('America/Denver')
         print(f'props: plays lock from {opens:%I:%M %p} MT ({LOCK_HOURS}h before first puck drop); projections only this run')
         return
