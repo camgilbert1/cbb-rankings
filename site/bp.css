@@ -300,3 +300,13 @@ tr[id^="prop-"] { scroll-margin-top: 150px; }
 .ptime:first-child { margin-top: 2px; }
 .pstack .pgame { font: italic 800 14px/1 var(--bc); text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 6px 0 1px; }
 .pstack .pgame:first-child { margin-top: 0; }
+/* NHL Results: today's record with a by-bet dropdown */
+.today-rec { background: #070820; border: 2px solid var(--line-2); box-shadow: 4px 4px 0 #000; margin: 0 0 18px; max-width: 520px; }
+.today-rec .tr-h { display: flex; align-items: center; gap: 10px; padding: 6px 10px; background: var(--panel-2); border-bottom: 2px solid var(--line-2); font: 17px var(--vt); }
+.today-rec .tr-v { padding: 8px 12px 4px; font: 30px var(--vt); }
+.today-rec .tr-v b { font-weight: 400; }
+.today-rec .tr-v .num:not(b), .today-rec .tr-v .mut { font-size: 20px; }
+.today-rec .tr-d summary { cursor: pointer; padding: 4px 12px 8px; font: 600 12px Barlow; letter-spacing: .12em; text-transform: uppercase; color: var(--blue); list-style: none; }
+.today-rec .tr-d summary::-webkit-details-marker { display: none; }
+.today-rec .tr-r { display: flex; justify-content: space-between; gap: 10px; padding: 6px 12px; border-top: 1px dashed var(--line); font: 19px var(--vt); }
+.today-rec .tr-r > span:first-child { font: italic 800 15px var(--bc); text-transform: uppercase; color: var(--muted); }

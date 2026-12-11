@@ -517,7 +517,7 @@ function renderNHL() {
   const dates = nhlDates();
   if (!dates.length) { renderSoon('nhl'); return; }
   const ui = S.ui.nhl = S.ui.nhl || {};
-  const day = dates.includes(ui.day) ? ui.day : dates[0];
+  const day = dates[0];   // today's slate only (past days live in Results)
   const gs = S.nhl.games.filter(g => g.date === day).sort((x, y) => (x.time || '').localeCompare(y.time || ''));
   const conf = gs.reduce((n, g) => n + [g.away, g.home].filter(s => s.goalie && s.goalie.status === 'Confirmed').length, 0);
   const run = S.nhl.last_run ? new Date(S.nhl.last_run).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' ET' : '—';
@@ -525,7 +525,6 @@ function renderNHL() {
     <div class="page-head"><div><h1>NHL <em>games</em> <span class="tag beta">BETA</span></h1>
       <div class="sub">${niceDate(day, { weekday: 'long', month: 'long', day: 'numeric' })} · ${gs.length} games · ${conf} of ${gs.length * 2} goalies confirmed · model run ${run}</div></div></div>
     ${nhlViews('games')}
-    <div class="controls">${dates.slice(0, 3).map(d => `<button class="chip${d === day ? ' on' : ''}" data-day="${d}">${esc(niceDate(d))}</button>`).join('')}</div>
     ${nhlScoreboard('games')}
     <div class="nhl-note mut"><b>Model</b> = our fair odds. <b>Value</b> = expected return per unit at the listed price. Plays lock once both goalies are confirmed.</div>
     <div class="cards">${gs.map(nhlCard).join('')}</div>`;
@@ -643,6 +642,18 @@ function renderNHLProps() {
 function renderNHLResults() {
   if (!S.nhl) { renderSoon('nhl'); return; }
   const H = S.nhl.history || [];
+  // Today: one record for today's game picks, with a dropdown by bet type (props keep their own page)
+  const todayBox = () => {
+    const day = nhlDay(), g = H.filter(p => p.game_date === day);
+    const rows = [['Moneyline', g.filter(p => p.market === 'ml')], ['Total', g.filter(p => p.market === 'total')], ['Puck line', g.filter(p => p.market === 'pl')],
+                  ['Regulation', g.filter(p => p.market === 'reg')]].filter(([, ps]) => ps.length);
+    const line = ps => { const s = tally(ps), n = s.w + s.l;
+      return `<b class="num">${n + s.p ? `${s.w}-${s.l}${s.p ? '-' + s.p : ''}` : '—'}</b> <span class="num ${s.units >= 0 ? 'pos' : 'neg'}">${n ? sgn(s.units, 2) + 'u' : ''}</span>${s.pend ? ` <span class="mut">· ${s.pend} pending</span>` : ''}`; };
+    if (!rows.length) return '';
+    return `<div class="today-rec"><div class="tr-h"><span class="sb-t">Today</span><span class="mut">${esc(niceDate(day, { weekday: 'short', month: 'short', day: 'numeric' }))}</span></div>
+      <div class="tr-v">${line(g)}</div>
+      <details class="tr-d"><summary>By bet ▾</summary>${rows.map(([lab, ps]) => `<div class="tr-r"><span>${lab}</span><span>${line(ps)}</span></div>`).join('')}</details></div>`;
+  };
   const tally = ps => { const s = { w: 0, l: 0, p: 0, units: 0, risked: 0, pend: 0 };
     for (const p of ps) { if (!p.result) { s.pend++; continue; }
       p.result === 'W' ? s.w++ : p.result === 'L' ? s.l++ : s.p++;
@@ -665,6 +676,7 @@ function renderNHLResults() {
     <div class="page-head"><div><h1>NHL <em>results</em> <span class="tag beta">BETA</span></h1>
       <div class="sub">Beta picks${S.nhl.model_version ? ` from model ${esc(S.nhl.model_version)}` : ''} · 1 unit each · not official picks</div></div></div>
     ${nhlViews('results')}
+    ${todayBox()}
     <div class="strip">${tile('All beta picks', H)}${tile('Moneyline', H.filter(p => p.market === 'ml'))}${tile('Totals', H.filter(p => p.market === 'total'))}${tile('Puck line', H.filter(p => p.market === 'pl'))}${tile('Regulation', H.filter(p => p.market === 'reg'))}</div>
     <div class="panel"><h2>Pick history <small>newest first</small></h2>
       <div class="table-wrap"><table><thead><tr><th>Date</th><th>Game</th><th>Pick</th><th>Value</th><th>Result</th><th>Units</th></tr></thead>
@@ -1520,7 +1532,7 @@ function picksGroups(sport, sub) {
   const G = [];
   const add = (sp, title, plays, empty) => { if (plays.length || empty) G.push({ sp, title, plays, empty }); };
   const dP = sport === 'cbb' && S.ui.picks ? S.ui.picks.date : S.meta.today, dH = sport === 'cbb' && S.ui.h1 ? S.ui.h1.date : S.meta.today;
-  const dN = sport === 'nhl' && S.ui.nhl && S.ui.nhl.day ? S.ui.nhl.day : nhlDay();
+  const dN = nhlDay();   // NHL page shows today only
   if (sport === 'home' || (sport === 'cbb' && sub === 'picks')) { add('Hoops', 'Spread', cbbPlays('ats', dP)); add('Hoops', 'Totals', cbbPlays('ou', dP)); }
   if (sport === 'home' || (sport === 'cbb' && sub === 'h1')) add('Hoops', '1H', cbbPlays('h1', dH));
   if (sport === 'home' || (sport === 'nhl' && sub === 'games')) {
