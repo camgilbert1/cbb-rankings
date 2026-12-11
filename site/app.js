@@ -576,21 +576,23 @@ function renderNHLPower() {
 const PROP_MK = { sog: { tab: 'SOG', name: 'Shots on goal', stat: 'Shots', note: 'shots', unit: 'SOG', what: 'shots' },
                   pts: { tab: 'Points', name: 'Points', stat: 'Pts', note: 'points', unit: 'pts', what: 'points' } };
 const nhlProps = mk => S.nhl && (mk === 'pts' ? S.nhl.props_pts : S.nhl.props);
-const propId = (mk, gid, player) => `prop-${mk === 'pts' ? 'pts-' : ''}${gid}-${T_(player)}`;
-const propBlendEv = p => has(p.ev_bl_over) ? Math.max(p.ev_bl_over, p.ev_bl_under) : null;   // best side's value on the 50/50 blend
+const isRung = p => p.kind === 'ladder';   // milestone ladder rung "N+": an over N - 0.5 with no under (Dec 11 2026)
+const propBet = (p, side, mk) => isRung(p) ? `${Math.round(p.line + 0.5)}+ ${PROP_MK[mk].unit}` : `${side === 'over' ? 'Over' : 'Under'} ${fmt(p.line, 1)} ${PROP_MK[mk].unit}`;
+const propId = (mk, gid, player, p) => `prop-${mk === 'pts' ? 'pts-' : ''}${gid}-${T_(player)}${p && isRung(p) ? '-r' + Math.round(p.line + 0.5) : ''}`;
+const propBlendEv = p => has(p.ev_bl_over) ? (has(p.ev_bl_under) ? Math.max(p.ev_bl_over, p.ev_bl_under) : p.ev_bl_over) : null;   // best side's value on the 50/50 blend (rungs: over only)
 function propRow(p, evMin, logos, rank, mk) {   // evMin = the pick bar on blended value (ev_min_blend), rank = place in tonight's ranking
-  const best = has(p.ev_bl_over) ? (p.ev_bl_over >= p.ev_bl_under ? 'over' : 'under') : (has(p.p_over) && p.p_over > 0.5 ? 'over' : 'under');
+  const best = has(p.ev_bl_over) ? (!has(p.ev_bl_under) || p.ev_bl_over >= p.ev_bl_under ? 'over' : 'under') : (has(p.p_over) && p.p_over > 0.5 ? 'over' : 'under');
   const side = p.locked || best, price = side === 'over' ? p.over : p.under, prob = has(p.p_over) ? (side === 'over' ? p.p_over : 1 - p.p_over) : null;
   const val = has(p.ev_bl_over) ? (side === 'over' ? p.ev_bl_over : p.ev_bl_under) : null;
   const hot = p.locked || (has(val) && val >= evMin), pct = x => Math.round(x * 100) + '%', exp = p.exp ?? p.exp_sog;
   const play = !has(exp) ? '<span class="mut small">not projected</span>'
-    : hot ? `${rank ? `<span class="pp-rank${rank <= 5 ? ' top' : ''}">#${rank}</span>` : ''}<span class="pp-side on">${side === 'over' ? 'O' : 'U'} ${fmt(p.line, 1)} <span class="num">${odds(price)}</span></span><span class="num pos">${has(val) ? sgn(val * 100, 1) + '%' : pct(prob)}</span>${p.locked ? '<span class="pp-lock">Locked</span>' : ''}`
+    : hot ? `${rank ? `<span class="pp-rank${rank <= 5 ? ' top' : ''}">#${rank}</span>` : ''}<span class="pp-side on">${isRung(p) ? `${Math.round(p.line + 0.5)}+` : `${side === 'over' ? 'O' : 'U'} ${fmt(p.line, 1)}`} <span class="num">${odds(price)}</span></span><span class="num pos">${has(val) ? sgn(val * 100, 1) + '%' : pct(prob)}</span>${p.locked ? '<span class="pp-lock">Locked</span>' : ''}`
     : `<span class="mut small">${has(val) ? `${side === 'over' ? 'O' : 'U'} ${sgn(val * 100, 1)}%` : has(prob) ? `${side === 'over' ? 'O' : 'U'} ${pct(prob)}` : 'No edge'}</span>`;
-  return `<tr class="${hot ? 'hot' : ''}" id="${propId(mk, p.game_id, p.player)}">
+  return `<tr class="${hot ? 'hot' : ''}" id="${propId(mk, p.game_id, p.player, p)}">
     <td><div class="pp-pl">${logos[p.team] ? `<img class="logo" src="${esc(logos[p.team])}" alt="">` : ''}<div><b>${esc(p.player)}</b><span class="mut small">${esc(p.team || '')}${p.pos ? ' · ' + esc(p.pos) : ''}${has(p.exp_toi) ? ` · ${Math.round(p.exp_toi)} min` : ''}</span></div></div></td>
-    <td class="num pp-line">${fmt(p.line, 1)}</td>
+    <td class="num pp-line">${isRung(p) ? `${Math.round(p.line + 0.5)}+` : fmt(p.line, 1)}</td>
     <td class="num pp-proj">${has(exp) ? fmt(exp, mk === 'pts' ? 2 : 1) : '—'}</td>
-    <td class="num pp-o">${has(p.p_over) ? `<b>${pct(p.p_over)}</b>` : '—'} <span class="mut">DK ${pct(noVig(p.over, p.under))}</span></td>
+    <td class="num pp-o">${has(p.p_over) ? `<b>${pct(p.p_over)}</b>` : '—'} <span class="mut">DK ${isRung(p) ? (has(p.p_blend_over) ? pct(2 * p.p_blend_over - p.p_over) : '—') : pct(noVig(p.over, p.under))}</span></td>
     <td class="pp-pick">${play}</td></tr>`;
 }
 function propsResults(P, mk) {
@@ -598,7 +600,7 @@ function propsResults(P, mk) {
   const rows = P.history.map(p => `<tr>
       <td class="num">${esc(niceDate(p.game_date, { month: 'short', day: 'numeric' }))}</td>
       <td><b>${esc(p.player)}</b> <span class="mut small">${esc(p.team)} vs ${esc(p.team === p.home_abbrev ? p.away_abbrev : p.home_abbrev)}</span>
-        <div class="mut small">${p.side === 'over' ? 'Over' : 'Under'} ${fmt(p.line, 1)} ${odds(p.price)} · proj ${fmt(p.exp ?? p.exp_sog, mk === 'pts' ? 2 : 1)} · ${sgn(p.ev * 100, 1)}% value</div></td>
+        <div class="mut small">${propBet(p, p.side, mk)} ${odds(p.price)} · proj ${fmt(p.exp ?? p.exp_sog, mk === 'pts' ? 2 : 1)} · ${sgn(p.ev * 100, 1)}% value</div></td>
       <td class="num">${has(p.stat ?? p.sog) ? (p.stat ?? p.sog) : '—'}</td>
       <td>${p.result ? `<span class="res ${p.result === 'V' ? 'P' : p.result}">${p.result === 'V' ? 'Void' : p.result}</span>` : '<span class="mut">Pending</span>'}</td>
       <td class="num ${p.result && p.result !== 'V' ? (p.units_won >= 0 ? 'pos' : 'neg') : 'mut'}">${p.result && p.result !== 'V' ? sgn(p.units_won, 2) + 'u' : '—'}</td></tr>`).join('')
@@ -618,15 +620,19 @@ function renderNHLProps() {
   const L = P.slate || [], logos = P.logos || {}, evMin = P.ev_min_blend ?? 0.05;
   const sideP = p => has(p.ev_bl_over) ? (p.locked ? (p.locked === 'over' ? p.ev_bl_over : p.ev_bl_under) : propBlendEv(p)) : -1;
   const isVal = p => p.locked || sideP(p) >= evMin;   // 5%+ value on the 50/50 blend of our chance and DraftKings'
-  const ranked = L.filter(isVal).sort((x, y) => sideP(y) - sideP(x)), rankOf = new Map(ranked.map((p, i) => [p, i + 1]));
-  const nVal = L.filter(isVal).length, r = P.record;
-  const chips = [['value', `Picks (${nVal})`], ['all', `All (${L.length})`], ['results', 'Results']]
+  // one play per player: the locked row, else his best (main line or one ladder rung), best value first
+  const seen = new Set(), ranked = L.filter(isVal).sort((x, y) => (y.locked ? 9 : sideP(y)) - (x.locked ? 9 : sideP(x)))
+    .filter(p => { const k = p.game_id + '|' + p.player; if (seen.has(k)) return false; seen.add(k); return true; })
+    .sort((x, y) => sideP(y) - sideP(x));
+  const rankOf = new Map(ranked.map((p, i) => [p, i + 1])), inRank = new Set(ranked);
+  const nVal = ranked.length, r = P.record;
+  const chips = [['value', `Picks (${nVal})`], ['all', `All (${L.filter(p => !isRung(p) || inRank.has(p)).length})`], ['results', 'Results']]
     .map(([k, l]) => `<button class="chip${ui.view === k ? ' on' : ''}" data-pv="${k}">${l}</button>`).join('');
   const thead = '<thead><tr><th>Player</th><th class="num">Line</th><th class="num">Proj</th><th class="num pp-o">Over %</th><th>Play</th></tr></thead>';
   let body;
   if (ui.view === 'results') body = propsResults(P, mk);
   else {
-    const show = ui.view === 'value' ? L.filter(isVal) : L;
+    const show = ui.view === 'value' ? ranked : L.filter(p => !isRung(p) || inRank.has(p));   // ladder rungs only when they're the pick
     if (ui.view === 'value') {   // one list, highest % first: most people play the top 3-5
       body = ranked.length ? `<div class="pp-game"><div class="pp-gh"><b>Tonight's ${M.what} props, best first</b><span class="mut small">top 5 highlighted</span></div>
         <div class="table-wrap"><table class="pp-table">${thead}
@@ -1529,8 +1535,8 @@ function propPlays() {   // shots and points props locked today, one list, best 
     const gid = {};
     (P.slate || []).forEach(r => { gid[r.player + '|' + r.team] = r.game_id; });
     (P.history || []).filter(p => p.game_date === day).forEach(p => out.push({
-      go: { hash: '#/nhl/props', mkt: mk, id: propId(mk, gid[p.player + '|' + p.team], p.player) }, logo: (P.logos || {})[p.team], color: NHL_COLORS[p.team],
-      pick: `${p.player} ${p.side === 'over' ? 'Over' : 'Under'} ${fmt(p.line)} ${PROP_MK[mk].unit}`, price: p.price, game: `${p.away_abbrev} @ ${p.home_abbrev}`, time: '',
+      go: { hash: '#/nhl/props', mkt: mk, id: propId(mk, gid[p.player + '|' + p.team], p.player, p) }, logo: (P.logos || {})[p.team], color: NHL_COLORS[p.team],
+      pick: `${p.player} ${propBet(p, p.side, mk)}`, price: p.price, game: `${p.away_abbrev} @ ${p.home_abbrev}`, time: '',
       note: `${PROP_MK[mk].note} · proj ${fmt(p.exp ?? p.exp_sog)}`, edge: sgn(p.ev * 100) + '%', small: 'value', status: p.result === 'V' ? 'P' : p.result || 'locked', w: p.ev }));
   }
   return out.sort((x, y) => y.w - x.w).map((p, i) => ({ ...p, top: i < 5 }));   // best first; most people play the top 3-5

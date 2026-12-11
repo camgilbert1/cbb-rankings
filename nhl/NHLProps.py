@@ -220,6 +220,14 @@ def p_over(mu, line, a):
     return 1 - stats.nbinom.cdf(np.floor(line), r, r / (r + mu))
 
 
+def _fit_mean(p, line, a):
+    """Mean whose chance of going over `line` is p (negative binomial with spread a); NaN if it can't be found."""
+    try:
+        return optimize.brentq(lambda mu: p_over(mu, line, max(a, 1e-4)) - p, 1e-3, 20)
+    except ValueError:
+        return np.nan
+
+
 def _fit_predict(s):
     """Minutes model (all history) -> offset; Poisson shots model (2022-23 on) + negative-binomial spread."""
     hist, new = s[s['toi'].notna()], s[s['toi'].isna()]
@@ -328,8 +336,16 @@ def espn_sog(day):
                 m = ms.get((aref, line + 0.5))
                 if m is not None and abs(_imp(u) - _imp(m)) < abs(_imp(o) - _imp(m)):
                     o, u, oo, uo = u, o, uo, oo
-                raw.append({'market': mk, 'aref': aref, 'home_abbrev': t['home'], 'away_abbrev': t['away'], 'line': line, 'over': o,
-                            'under': u, 'over_open': oo, 'under_open': uo, 'checked': m is not None, 'updated': xs[0].get('lastUpdated')})
+                raw.append({'market': mk, 'kind': 'main', 'aref': aref, 'home_abbrev': t['home'], 'away_abbrev': t['away'], 'line': line,
+                            'over': o, 'under': u, 'over_open': oo, 'under_open': uo, 'checked': m is not None,
+                            'updated': xs[0].get('lastUpdated')})
+            # milestone ladder (Dec 11 2026): "N+ shots / points" yes-only prices = an over N - 0.5 with no under side
+            for (aref, n), price in ms.items():
+                if n is None or n < 1:
+                    continue
+                raw.append({'market': mk, 'kind': 'ladder', 'aref': aref, 'home_abbrev': t['home'], 'away_abbrev': t['away'],
+                            'line': float(n) - 0.5, 'over': price, 'under': np.nan, 'over_open': np.nan, 'under_open': np.nan,
+                            'checked': True, 'updated': None})
     if not raw:
         return pd.DataFrame()
     df = pd.DataFrame(raw)
@@ -338,9 +354,14 @@ def espn_sog(day):
     df['espn_id'] = df['aref'].map(lambda a: ath[a][0])
     df['player'] = df['aref'].map(lambda a: ath[a][3])
     df['key'] = df['aref'].map(lambda a: plain(f'{ath[a][1][:1]}. {ath[a][2]}'))
-    # a player with two posted lines keeps the one nearest even money
+    # a player with two posted main lines keeps the one nearest even money; ladder rungs equal to that line are the
+    # same bet as its over and are dropped
     df['gap'] = (df['over'].map(_imp) - 0.5).abs()
-    return df.sort_values('gap').drop_duplicates(['market', 'home_abbrev', 'away_abbrev', 'espn_id']).drop(columns=['aref', 'gap'])
+    main = df[df['kind'] == 'main'].sort_values('gap').drop_duplicates(['market', 'home_abbrev', 'away_abbrev', 'espn_id'])
+    lad = df[df['kind'] == 'ladder'].merge(main[['market', 'home_abbrev', 'away_abbrev', 'espn_id', 'line']].rename(columns={'line': 'main_line'}),
+                                           on=['market', 'home_abbrev', 'away_abbrev', 'espn_id'], how='left')
+    lad = lad[lad['line'] != lad['main_line']].drop(columns=['main_line']).drop_duplicates(['market', 'home_abbrev', 'away_abbrev', 'espn_id', 'line'])
+    return pd.concat([main, lad], ignore_index=True).drop(columns=['aref', 'gap'])
 
 
 # ---------------------------------------------------------------- run / lock / grade
@@ -375,6 +396,17 @@ def slate(day, up, out_players, lam=None):
     j['p_over'] = [p_over(mu, ln, al) if mu == mu else np.nan for mu, ln, al in zip(j['exp'], j['line'], j['alpha'])]
     o, u = j['over'].map(_imp), j['under'].map(_imp)
     j['mkt_over'] = o / (o + u)
+    # ladder rungs have no under price to take the juice out: DraftKings' fair chance for "N+" comes from its main
+    # over/under instead (the mean that makes its no-vig over chance come out, same spread as ours)
+    if 'kind' in j and (j['kind'] == 'ladder').any():
+        mn = j[j['kind'] == 'main'].set_index(['market', 'game_id', 'espn_id'])
+        for i in j.index[j['kind'] == 'ladder']:
+            k = (j.at[i, 'market'], j.at[i, 'game_id'], j.at[i, 'espn_id'])
+            if k not in mn.index or not mn.loc[k, 'mkt_over'] == mn.loc[k, 'mkt_over']:
+                continue
+            al = a.get(j.at[i, 'market'], 0.05)
+            mu = _fit_mean(float(mn.loc[k, 'mkt_over']), float(mn.loc[k, 'line']), al)
+            j.at[i, 'mkt_over'] = p_over(mu, j.at[i, 'line'], al) if mu == mu else np.nan
     j['ev_over'] = [ev(p, x) if p == p else np.nan for p, x in zip(j['p_over'], j['over'])]
     j['ev_under'] = [ev(1 - p, x) if p == p else np.nan for p, x in zip(j['p_over'], j['under'])]
     j['p_blend_over'] = BLEND_W * j['p_over'] + (1 - BLEND_W) * j['mkt_over']     # picks: 50/50 with DraftKings
@@ -417,19 +449,24 @@ def lock(j, now, first_drop=None):
     pmk = picks['market'].fillna('sog') if 'market' in picks else pd.Series('sog', index=picks.index)   # older rows = shots
     have = set(zip(picks['game_id'], picks['espn_id'], pmk))
     new = []
+    # best side of each row (ladder rungs have only an over); best rows first, so each player gets at most ONE play per
+    # market: the main line or one ladder rung, whichever has the most value
+    j = j.assign(_side=np.where(j['ev_bl_under'].fillna(-9) > j['ev_bl_over'].fillna(-9), 'under', 'over'))
+    j = j.assign(_ev=np.where(j['_side'] == 'over', j['ev_bl_over'], j['ev_bl_under'])).sort_values('_ev', ascending=False)
     for _, r in j.iterrows():
         if r['exp'] != r['exp'] or (r['game_id'], r['espn_id'], r['market']) in have or pd.Timestamp(r['start_utc']) <= pd.Timestamp(now):
             continue
         # Dec 11 2026 (user): the side whose value on the 50/50 blend (ours x DraftKings no-vig) is EV_MIN_BLEND+,
         # like the moneyline / puck line (replaces "our side 60%+, any price", which locked 15-40 a night)
-        side = 'over' if r['ev_bl_over'] >= r['ev_bl_under'] else 'under'
-        e = r['ev_bl_' + side]
+        side, e = r['_side'], r['_ev']
         if not e >= EV_MIN_BLEND:
             continue
+        have.add((r['game_id'], r['espn_id'], r['market']))
         price = int(r[side])
         new.append({'game_id': r['game_id'], 'game_date': r['game_date'], 'start_utc': r['start_utc'],
                     'away_abbrev': r['away_abbrev'], 'home_abbrev': r['home_abbrev'], 'espn_id': r['espn_id'],
-                    'player_id': r['player_id'], 'player': r['player'], 'team': r['team'], 'market': r['market'], 'line': r['line'],
+                    'player_id': r['player_id'], 'player': r['player'], 'team': r['team'], 'market': r['market'],
+                    'kind': r.get('kind', 'main'), 'line': r['line'],
                     'side': side, 'price': price, 'prob': r['p_over'] if side == 'over' else 1 - r['p_over'],
                     'p_blend': r['p_blend_over'] if side == 'over' else 1 - r['p_blend_over'],
                     'exp_sog': r['exp_sog'], 'exp': r['exp'], 'ev': e, 'units': 1.0, 'locked_utc': now.isoformat(timespec='seconds'),
@@ -438,7 +475,7 @@ def lock(j, now, first_drop=None):
         pd.concat([picks, pd.DataFrame(new)], ignore_index=True).to_parquet(PROPS_PICKS, index=False)
     print(f'props: {len(new)} beta plays locked this run')
     for x in new:
-        print(f"   [{x['market']}] {x['player']} ({x['team']}) {x['side']} {x['line']} {x['price']:+d}: proj {x['exp']:.2f}, {x['prob']:.0%}, value {x['ev']:+.1%}")
+        print(f"   [{x['market']}{' ladder' if x['kind'] == 'ladder' else ''}] {x['player']} ({x['team']}) {x['side']} {x['line']} {x['price']:+d}: proj {x['exp']:.2f}, {x['prob']:.0%}, value {x['ev']:+.1%}")
 
 
 def grade():

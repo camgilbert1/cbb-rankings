@@ -120,13 +120,13 @@ def _props(market='sog'):
                          stat=picks['pts'] if market == 'pts' and 'pts' in picks else picks.get('sog'))
     if not len(sl) and not len(picks):
         return None
-    locked = {(g, e): s for g, e, s in zip(picks['game_id'], picks['espn_id'], picks['side'])}
+    locked = {(g, e, float(ln)): s for g, e, ln, s in zip(picks['game_id'], picks['espn_id'], picks['line'], picks['side'])}   # by line: a ladder rung is its own row
     cols = ['game_id', 'game_date', 'start_utc', 'away_abbrev', 'home_abbrev', 'player', 'team', 'pos', 'line', 'over', 'under',
-            'exp', 'exp_toi', 'p_over', 'ev_over', 'ev_under', 'p_blend_over', 'ev_bl_over', 'ev_bl_under']
-    slate = [{**{k: _clean(r.get(k)) for k in cols}, 'locked': locked.get((r['game_id'], r['espn_id']))} for _, r in sl.iterrows()]
+            'exp', 'exp_toi', 'p_over', 'ev_over', 'ev_under', 'p_blend_over', 'ev_bl_over', 'ev_bl_under', 'kind']
+    slate = [{**{k: _clean(r.get(k)) for k in cols}, 'locked': locked.get((r['game_id'], r['espn_id'], float(r['line'])))} for _, r in sl.iterrows()]
     g = picks[picks['result'].isin(['W', 'L'])]
     hist = [{**{k: _clean(r.get(k)) for k in ('game_date', 'away_abbrev', 'home_abbrev', 'player', 'team', 'line', 'side', 'price', 'prob',
-                                              'exp', 'ev', 'units', 'locked_utc', 'stat', 'result', 'units_won')}, 'market': market}
+                                              'exp', 'ev', 'units', 'locked_utc', 'stat', 'result', 'units_won', 'kind')}, 'market': market}
             for _, r in picks.sort_values(['game_date', 'start_utc', 'locked_utc'], ascending=False).iterrows()]
     abbrs = set(sl['away_abbrev']) | set(sl['home_abbrev']) | set(picks['away_abbrev'].dropna()) | set(picks['home_abbrev'].dropna())
     return {'market': market, 'version': ver, 'ev_min': NHLProps.EV_MIN, 'prob_min': NHLProps.PROB_MIN, 'ev_min_blend': NHLProps.EV_MIN_BLEND, 'slate': slate, 'history': hist[:400],
