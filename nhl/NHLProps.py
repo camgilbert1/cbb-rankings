@@ -18,7 +18,7 @@ Model (backtested on 2025-26 and 2026-27 with monthly refits; calibrated within 
     over/under chances from a negative binomial (a Poisson with slightly fatter tails, fitted on the same data)
 Tested and dropped: arena scorer bias, opponent attempts allowed, game script, defensemen x opponent.
 
-Beta plays: the side we think is more likely (over 50%) locks at any run before puck drop once its value is 6%+ at DraftKings' price (first lock per
+Beta plays: the side our projection makes 60%+ likely locks at any run before puck drop, whatever the price (price recorded for units) (first lock per
 player per game stands). Lineups: each team's last lineup minus ESPN's Out / IR list, plus anyone DraftKings posts a
 line for who isn't listed out.
 """
@@ -45,7 +45,9 @@ ATHLETES = os.path.join(ROOT, 'espn_athletes.parquet')      # ESPN athlete id ->
 UA = {'User-Agent': 'hobby-nhl-model/0.1'}
 PROPBETS = 'https://sports.core.api.espn.com/v2/sports/hockey/leagues/nhl/events/{e}/competitions/{e}/odds/100/propBets'
 PROPS_VERSION = 'sog1'      # stamped on every play; the site's props record covers this version only
-EV_MIN = 0.06
+EV_MIN = 0.06               # kept for display / history; no longer gates picks
+PROB_MIN = 0.60             # Dec 10 2026 (user): props pick on the projection, not the price: our side 60%+
+                            # backtest (prop-line players, 2 seasons): said 60-65% -> hit 63.0%, 65-70% -> 66.2%
 H, K, HT = 40, 150, 10      # player decay (games), shrinkage (minutes), minutes decay (games)
 FE = ['l_r', 'l_opp', 'l_tm', 'home', 'po', 'l_a', 'e_pp', 'pp_x_pen', 'b2b', 'opp_b2b', 'l_toichg', 'l_miss', 'l_ssn', 'l_ssn_a']
 TF = ['l_e10', 'l_e40', 'l_last', 'l_miss', 'e_pp', 'D', 'b2b', 'po', 'few_games']
@@ -348,14 +350,11 @@ def lock(j, now):
     for _, r in j.iterrows():
         if r['exp_sog'] != r['exp_sog'] or (r['game_id'], r['espn_id']) in have or pd.Timestamp(r['start_utc']) <= pd.Timestamp(now):
             continue
-        # only the side we think is MORE likely (Dec 10 2026, user: bet the projection, not the price), and it still
-        # needs 6%+ value at DraftKings' price; otherwise no play
+        # the side our projection makes 60%+ likely, whatever the price (the price is recorded so units can be tracked)
         side = 'over' if r['p_over'] > 0.5 else 'under'
-        if (r['p_over'] if side == 'over' else 1 - r['p_over']) <= 0.5:
+        if (r['p_over'] if side == 'over' else 1 - r['p_over']) < PROB_MIN:
             continue
         e = r['ev_' + side]
-        if e < EV_MIN:
-            continue
         price = int(r[side])
         new.append({'game_id': r['game_id'], 'game_date': r['game_date'], 'start_utc': r['start_utc'],
                     'away_abbrev': r['away_abbrev'], 'home_abbrev': r['home_abbrev'], 'espn_id': r['espn_id'],
@@ -367,7 +366,7 @@ def lock(j, now):
         pd.concat([picks, pd.DataFrame(new)], ignore_index=True).to_parquet(PROPS_PICKS, index=False)
     print(f'props: {len(new)} beta plays locked this run')
     for x in new:
-        print(f"   {x['player']} ({x['team']}) {x['side']} {x['line']} {x['price']:+d}: proj {x['exp_sog']:.2f}, value {x['ev']:+.1%}")
+        print(f"   {x['player']} ({x['team']}) {x['side']} {x['line']} {x['price']:+d}: proj {x['exp_sog']:.2f}, {x['prob']:.0%}, value {x['ev']:+.1%}")
 
 
 def grade():

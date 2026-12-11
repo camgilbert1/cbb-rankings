@@ -573,13 +573,13 @@ function renderNHLPower() {
 }
 // Props (NHLProps.py): DraftKings shots-on-goal lines (from ESPN's odds feed) vs our projection. Beta: a side locks at
 // any run before puck drop once its value is 6%+ and is tracked; no official picks.
-function propRow(p, evMin, logos) {
-  const evO = p.ev_over, evU = p.ev_under, best = has(p.p_over) && p.p_over > 0.5 ? 'over' : 'under';   // the side we think is more likely
-  const side = p.locked || best, ev = side === 'over' ? evO : evU, price = side === 'over' ? p.over : p.under;
-  const hot = p.locked || (has(ev) && ev >= evMin), pct = x => Math.round(x * 100) + '%';
+function propRow(p, evMin, logos, rank) {   // evMin = the pick bar on OUR % (prob_min), rank = place in tonight's ranking
+  const best = has(p.p_over) && p.p_over > 0.5 ? 'over' : 'under';   // the side our projection makes more likely
+  const side = p.locked || best, price = side === 'over' ? p.over : p.under, prob = has(p.p_over) ? (side === 'over' ? p.p_over : 1 - p.p_over) : null;
+  const hot = p.locked || (has(prob) && prob >= evMin), pct = x => Math.round(x * 100) + '%';
   const play = !has(p.exp_sog) ? '<span class="mut small">not projected</span>'
-    : hot ? `<span class="pp-side on">${side === 'over' ? 'O' : 'U'} ${fmt(p.line, 1)} <span class="num">${odds(price)}</span></span><span class="num ${ev >= 0 ? 'pos' : 'neg'}">${sgn(ev * 100, 1)}%</span>${p.locked ? '<span class="pp-lock">Locked</span>' : ''}`
-    : '<span class="mut small">No edge</span>';
+    : hot ? `${rank ? `<span class="pp-rank${rank <= 5 ? ' top' : ''}">#${rank}</span>` : ''}<span class="pp-side on">${side === 'over' ? 'O' : 'U'} ${fmt(p.line, 1)} <span class="num">${odds(price)}</span></span><span class="num pos">${pct(prob)}</span>${p.locked ? '<span class="pp-lock">Locked</span>' : ''}`
+    : `<span class="mut small">${has(prob) ? `${side === 'over' ? 'O' : 'U'} ${pct(prob)}` : 'No edge'}</span>`;
   return `<tr class="${hot ? 'hot' : ''}" id="prop-${p.game_id}-${T_(p.player)}">
     <td><div class="pp-pl">${logos[p.team] ? `<img class="logo" src="${esc(logos[p.team])}" alt="">` : ''}<div><b>${esc(p.player)}</b><span class="mut small">${esc(p.team || '')}${p.pos ? ' · ' + esc(p.pos) : ''}${has(p.exp_toi) ? ` · ${Math.round(p.exp_toi)} min` : ''}</span></div></div></td>
     <td class="num pp-line">${fmt(p.line, 1)}</td>
@@ -606,28 +606,36 @@ function renderNHLProps() {
   const P = S.nhl && S.nhl.props;
   const head = sub => `<div class="page-head"><div><h1>NHL <em>props</em> <span class="tag beta">BETA</span></h1>${sub ? `<div class="sub">${sub}</div>` : ''}</div></div>${nhlViews('props')}${nhlScoreboard('props')}`;
   if (!P) { $app.innerHTML = `${head('')}<div class="empty">Props are built at the next NHL run.</div>`; return; }
-  const ui = S.ui.nhlProps = S.ui.nhlProps || { view: 'all' };   // redesign: value plays are in Picks above
-  const L = P.slate || [], logos = P.logos || {}, evMin = P.ev_min ?? 0.06;
-  const isVal = p => p.locked || (has(p.p_over) && p.p_over !== 0.5 && (p.p_over > 0.5 ? p.ev_over : p.ev_under) >= evMin);   // more-likely side, 6%+ value
+  const ui = S.ui.nhlProps = S.ui.nhlProps || { view: 'value' };   // opens on tonight's picks, best first
+  const L = P.slate || [], logos = P.logos || {}, evMin = P.prob_min ?? 0.60;
+  const sideP = p => has(p.p_over) ? (p.locked ? (p.locked === 'over' ? p.p_over : 1 - p.p_over) : Math.max(p.p_over, 1 - p.p_over)) : 0;
+  const isVal = p => p.locked || sideP(p) >= evMin;   // our side 60%+ (props pick on the projection, not the price)
+  const ranked = L.filter(isVal).sort((x, y) => sideP(y) - sideP(x)), rankOf = new Map(ranked.map((p, i) => [p, i + 1]));
   const nVal = L.filter(isVal).length, r = P.record;
-  const chips = [['value', `Value (${nVal})`], ['all', `All (${L.length})`], ['results', 'Results']]
+  const chips = [['value', `Picks (${nVal})`], ['all', `All (${L.length})`], ['results', 'Results']]
     .map(([k, l]) => `<button class="chip${ui.view === k ? ' on' : ''}" data-pv="${k}">${l}</button>`).join('');
   let body;
   if (ui.view === 'results') body = propsResults(P);
   else {
     const show = ui.view === 'value' ? L.filter(isVal) : L;
+    if (ui.view === 'value') {   // one list, highest % first: most people play the top 3-5
+      body = ranked.length ? `<div class="pp-game"><div class="pp-gh"><b>Tonight's props, best first</b><span class="mut small">top 5 highlighted</span></div>
+        <div class="table-wrap"><table class="pp-table"><thead><tr><th>Player</th><th class="num">Line</th><th class="num">Proj</th><th class="num pp-o">Over %</th><th>Play</th></tr></thead>
+        <tbody>${ranked.map(p => propRow(p, evMin, logos, rankOf.get(p))).join('')}</tbody></table></div></div>` : `<div class="empty">No props at ${Math.round(evMin * 100)}%+ yet.</div>`;
+    } else {
     const games = [...new Map(L.map(p => [p.game_id, p])).values()].sort((x, y) => (x.start_utc || '').localeCompare(y.start_utc || ''));
-    const best = p => p.locked ? 9 : Math.max(p.ev_over ?? -1, p.ev_under ?? -1);
+    const best = p => p.locked ? 9 : sideP(p);
     body = games.map(g => {
       const rows = show.filter(p => p.game_id === g.game_id).sort((x, y) => best(y) - best(x));
       if (!rows.length) return '';
       return `<div class="pp-game"><div class="pp-gh">${logos[g.away_abbrev] ? `<img class="logo" src="${esc(logos[g.away_abbrev])}" alt="">` : ''}<b>${esc(g.away_abbrev)}</b><span class="mut">@</span>${logos[g.home_abbrev] ? `<img class="logo" src="${esc(logos[g.home_abbrev])}" alt="">` : ''}<b>${esc(g.home_abbrev)}</b><span class="mut small">${esc(etTime(g.start_utc))}</span></div>
-        <div class="table-wrap"><table class="pp-table"><thead><tr><th>Player</th><th class="num">Line</th><th class="num">Proj</th><th class="num pp-o">Over %</th><th>Play</th></tr></thead><tbody>${rows.map(p => propRow(p, evMin, logos)).join('')}</tbody></table></div></div>`;
-    }).join('') || `<div class="empty">${L.length ? 'No props at 6%+ value right now.' : 'No DraftKings shots lines posted yet.'}</div>`;
+        <div class="table-wrap"><table class="pp-table"><thead><tr><th>Player</th><th class="num">Line</th><th class="num">Proj</th><th class="num pp-o">Over %</th><th>Play</th></tr></thead><tbody>${rows.map(p => propRow(p, evMin, logos, rankOf.get(p))).join('')}</tbody></table></div></div>`;
+    }).join('') || `<div class="empty">No DraftKings shots lines posted yet.</div>`;
+    }
   }
   const day = L.length ? niceDate(L[0].game_date, { month: 'short', day: 'numeric' }) : '';
   $app.innerHTML = `${head(`Shots on goal${day ? ' · ' + esc(day) : ''}${r && r.w + r.l ? ` · beta record ${r.w}-${r.l}, <span class="${r.units >= 0 ? 'pos' : 'neg'}">${sgn(r.units, 2)}u</span>` : ''}`)}
-    <p class="pr-intro mut">Our projected shots vs DraftKings. Green = 6%+ value.</p>
+    <p class="pr-intro mut">Our projected shots vs DraftKings. Picks = the side we make 60%+ likely, best first.</p>
     <div class="controls">${chips}</div>${body}`;
   $app.querySelectorAll('[data-pv]').forEach(b => b.onclick = () => { ui.view = b.dataset.pv; renderNHLProps(); });
 }
@@ -1498,15 +1506,15 @@ function propPlays() {
   return (P.history || []).filter(p => p.game_date === day).map(p => ({
     go: { hash: '#/nhl/props', id: `prop-${gid[p.player + '|' + p.team]}-${T_(p.player)}` }, logo: (P.logos || {})[p.team], color: NHL_COLORS[p.team],
     pick: `${p.player} ${p.side === 'over' ? 'Over' : 'Under'} ${fmt(p.line)}`, price: p.price, game: `${p.away_abbrev} @ ${p.home_abbrev}`, time: '',
-    note: `shots · proj ${fmt(p.exp_sog)}`, edge: sgn(p.ev * 100) + '%', small: 'value', status: p.result === 'V' ? 'P' : p.result || 'locked', w: p.ev }))
-    .sort((x, y) => y.w - x.w);
+    note: `shots · proj ${fmt(p.exp_sog)}`, edge: Math.round(p.prob * 100) + '%', small: 'model', status: p.result === 'V' ? 'P' : p.result || 'locked', w: p.prob }))
+    .sort((x, y) => y.w - x.w).map((p, i) => ({ ...p, top: i < 5 }));   // best first; most people play the top 3-5
 }
 const ST_LABEL = { pick: 'Pick', locked: 'Locked', W: 'Won', L: 'Lost', P: 'Push' };
 const playCard = (p, i) => `<div class="bb" data-play="${i}" style="--c:${esc(p.color || '#ff9f3a')}">${p.logo ? `<img src="${esc(p.logo)}" alt="">` : '<span></span>'}
   <div style="min-width:0"><div class="t">${esc(p.pick)}</div><div class="s"><b>${odds(p.price)}</b> · ${esc(p.game)}${p.time ? ' · ' + esc(p.time) : ''} · ${esc(p.note)}</div></div>
   <div class="r"><div class="e">${esc(p.edge)}<small>${esc(p.small)}</small></div><span class="st ${p.status}">${ST_LABEL[p.status] || p.status}</span></div></div>`;
 const miniCard = (p, i) => `<button type="button" class="mrow" data-play="${i}" style="--c:${esc(p.color || '#ff9f3a')}">${p.logo ? `<img src="${esc(p.logo)}" alt="">` : '<span></span>'}
-  <span class="mp">${p.showGame ? `${esc(p.game)}<small class="mg">${esc(p.pick)}${p.time ? ' · ' + esc(p.time) : ''}</small>` : esc(p.pick)}</span><span class="mo">${odds(p.price)}</span><span class="me ${p.status}">${p.status === 'W' || p.status === 'L' || p.status === 'P' ? ST_LABEL[p.status] : esc(p.edge)}</span></button>`;
+  ${p.top ? '<span class="tp5">Top</span>' : ''}<span class="mp">${p.showGame ? `${esc(p.game)}<small class="mg">${esc(p.pick)}${p.time ? ' · ' + esc(p.time) : ''}</small>` : esc(p.pick)}</span><span class="mo">${odds(p.price)}</span><span class="me ${p.status}">${p.status === 'W' || p.status === 'L' || p.status === 'P' ? ST_LABEL[p.status] : esc(p.edge)}</span></button>`;
 let PLAYS = [];
 function picksGroups(sport, sub) {
   const G = [];

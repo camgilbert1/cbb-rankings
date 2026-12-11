@@ -117,7 +117,7 @@ def _props():
                                             'exp_sog', 'ev', 'units', 'locked_utc', 'sog', 'result', 'units_won')}
             for _, r in picks.sort_values(['game_date', 'start_utc', 'locked_utc'], ascending=False).iterrows()]
     abbrs = set(sl['away_abbrev']) | set(sl['home_abbrev']) | set(picks['away_abbrev'].dropna()) | set(picks['home_abbrev'].dropna())
-    return {'version': NHLProps.PROPS_VERSION, 'ev_min': NHLProps.EV_MIN, 'slate': slate, 'history': hist[:400],
+    return {'version': NHLProps.PROPS_VERSION, 'ev_min': NHLProps.EV_MIN, 'prob_min': NHLProps.PROB_MIN, 'slate': slate, 'history': hist[:400],
             'record': {'w': int((g['result'] == 'W').sum()), 'l': int((g['result'] == 'L').sum()),
                        'units': round(float(g['units_won'].sum()), 2), 'risked': float(g['units'].sum()),
                        'pending': int(picks['result'].isna().sum()), 'void': int((picks['result'] == 'V').sum())},
