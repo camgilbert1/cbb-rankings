@@ -302,6 +302,12 @@ def lock_picks(j, now, live=None):
         confirmed = r['away_goalie_status'] == 'Confirmed' and r['home_goalie_status'] == 'Confirmed'
         if REQUIRE_CONFIRMED and not confirmed and not final_run(r['start_utc'], now):
             continue
+        # Dec 11 2026 review: even at the last run, both starters must be named Confirmed or Expected AND matched to
+        # our goalie ratings (an unmatched goalie silently rates as league average) -- otherwise no pick
+        ok = lambda sd: r.get(f'{sd}_goalie_status') in ('Confirmed', 'Expected') and r.get(f'{sd}_goalie_id') == r.get(f'{sd}_goalie_id') \
+            and r.get(f'{sd}_goalie_id') is not None  # noqa: E731
+        if not (ok('away') and ok('home')):
+            continue
         base = {'game_id': gid, 'game_date': r['game_date'], 'start_utc': r['start_utc'], 'away_abbrev': r['away_abbrev'],
                 'home_abbrev': r['home_abbrev'], 'locked_utc': now.isoformat(timespec='seconds'),
                 'away_goalie': r['away_goalie'], 'home_goalie': r['home_goalie'], 'goalies_confirmed': confirmed,
@@ -456,6 +462,7 @@ def predict(day=None, update=None, save=False):
         j[f'{side}_goalie'] = j[col].map(gs['goalie'])
         j[f'{side}_goalie_status'] = j[col].map(gs['status'])
         j[f'{side}_goalie_rating'] = j[col].map(gs['rating'])
+        j[f'{side}_goalie_id'] = j[col].map(gs['goalie_id'])        # None = ESPN's goalie not matched to ours (rating 0)
     lines = espn_lines(day)
     for c in ('ml_home', 'ml_away', 'total', 'over_odds', 'under_odds', 'book'):
         j[c] = [lines.get((hh, aa), {}).get(c) for hh, aa in zip(j['home_abbrev'], j['away_abbrev'])]
