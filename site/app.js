@@ -570,57 +570,67 @@ function renderNHLPower() {
   $app.querySelectorAll('[data-conf]').forEach(b => b.onclick = () => { ui.conf = b.dataset.conf; renderNHLPower(); });
   $app.querySelectorAll('[data-sort]').forEach(b => b.onclick = () => { ui.sort = b.dataset.sort; renderNHLPower(); });
 }
-// Props (NHLProps.py): DraftKings shots-on-goal lines (from ESPN's odds feed) vs our projection. Beta: a side locks at
-// any run before puck drop once its value is 6%+ and is tracked; no official picks.
-function propRow(p, evMin, logos, rank) {   // evMin = the pick bar on OUR % (prob_min), rank = place in tonight's ranking
-  const best = has(p.p_over) && p.p_over > 0.5 ? 'over' : 'under';   // the side our projection makes more likely
+// Props (NHLProps.py): DraftKings player lines (from ESPN's odds feed) vs our projection, two sub tabs: shots on goal
+// (S.nhl.props) and points (S.nhl.props_pts, Dec 11 2026). Beta: the side we make 60%+ likely locks (from 4h before
+// the day's first puck drop) and is tracked, each market with its own record; no official picks.
+const PROP_MK = { sog: { tab: 'SOG', name: 'Shots on goal', stat: 'Shots', note: 'shots', unit: 'SOG', what: 'shots' },
+                  pts: { tab: 'Points', name: 'Points', stat: 'Pts', note: 'points', unit: 'pts', what: 'points' } };
+const nhlProps = mk => S.nhl && (mk === 'pts' ? S.nhl.props_pts : S.nhl.props);
+const propId = (mk, gid, player) => `prop-${mk === 'pts' ? 'pts-' : ''}${gid}-${T_(player)}`;
+const propBlendEv = p => has(p.ev_bl_over) ? Math.max(p.ev_bl_over, p.ev_bl_under) : null;   // best side's value on the 50/50 blend
+function propRow(p, evMin, logos, rank, mk) {   // evMin = the pick bar on blended value (ev_min_blend), rank = place in tonight's ranking
+  const best = has(p.ev_bl_over) ? (p.ev_bl_over >= p.ev_bl_under ? 'over' : 'under') : (has(p.p_over) && p.p_over > 0.5 ? 'over' : 'under');
   const side = p.locked || best, price = side === 'over' ? p.over : p.under, prob = has(p.p_over) ? (side === 'over' ? p.p_over : 1 - p.p_over) : null;
-  const hot = p.locked || (has(prob) && prob >= evMin), pct = x => Math.round(x * 100) + '%';
-  const play = !has(p.exp_sog) ? '<span class="mut small">not projected</span>'
-    : hot ? `${rank ? `<span class="pp-rank${rank <= 5 ? ' top' : ''}">#${rank}</span>` : ''}<span class="pp-side on">${side === 'over' ? 'O' : 'U'} ${fmt(p.line, 1)} <span class="num">${odds(price)}</span></span><span class="num pos">${pct(prob)}</span>${p.locked ? '<span class="pp-lock">Locked</span>' : ''}`
-    : `<span class="mut small">${has(prob) ? `${side === 'over' ? 'O' : 'U'} ${pct(prob)}` : 'No edge'}</span>`;
-  return `<tr class="${hot ? 'hot' : ''}" id="prop-${p.game_id}-${T_(p.player)}">
+  const val = has(p.ev_bl_over) ? (side === 'over' ? p.ev_bl_over : p.ev_bl_under) : null;
+  const hot = p.locked || (has(val) && val >= evMin), pct = x => Math.round(x * 100) + '%', exp = p.exp ?? p.exp_sog;
+  const play = !has(exp) ? '<span class="mut small">not projected</span>'
+    : hot ? `${rank ? `<span class="pp-rank${rank <= 5 ? ' top' : ''}">#${rank}</span>` : ''}<span class="pp-side on">${side === 'over' ? 'O' : 'U'} ${fmt(p.line, 1)} <span class="num">${odds(price)}</span></span><span class="num pos">${has(val) ? sgn(val * 100, 1) + '%' : pct(prob)}</span>${p.locked ? '<span class="pp-lock">Locked</span>' : ''}`
+    : `<span class="mut small">${has(val) ? `${side === 'over' ? 'O' : 'U'} ${sgn(val * 100, 1)}%` : has(prob) ? `${side === 'over' ? 'O' : 'U'} ${pct(prob)}` : 'No edge'}</span>`;
+  return `<tr class="${hot ? 'hot' : ''}" id="${propId(mk, p.game_id, p.player)}">
     <td><div class="pp-pl">${logos[p.team] ? `<img class="logo" src="${esc(logos[p.team])}" alt="">` : ''}<div><b>${esc(p.player)}</b><span class="mut small">${esc(p.team || '')}${p.pos ? ' · ' + esc(p.pos) : ''}${has(p.exp_toi) ? ` · ${Math.round(p.exp_toi)} min` : ''}</span></div></div></td>
     <td class="num pp-line">${fmt(p.line, 1)}</td>
-    <td class="num pp-proj">${has(p.exp_sog) ? fmt(p.exp_sog, 1) : '—'}</td>
+    <td class="num pp-proj">${has(exp) ? fmt(exp, mk === 'pts' ? 2 : 1) : '—'}</td>
     <td class="num pp-o">${has(p.p_over) ? `<b>${pct(p.p_over)}</b>` : '—'} <span class="mut">DK ${pct(noVig(p.over, p.under))}</span></td>
     <td class="pp-pick">${play}</td></tr>`;
 }
-function propsResults(P) {
+function propsResults(P, mk) {
   const r = P.record, n = r.w + r.l;
   const rows = P.history.map(p => `<tr>
       <td class="num">${esc(niceDate(p.game_date, { month: 'short', day: 'numeric' }))}</td>
       <td><b>${esc(p.player)}</b> <span class="mut small">${esc(p.team)} vs ${esc(p.team === p.home_abbrev ? p.away_abbrev : p.home_abbrev)}</span>
-        <div class="mut small">${p.side === 'over' ? 'Over' : 'Under'} ${fmt(p.line, 1)} ${odds(p.price)} · proj ${fmt(p.exp_sog, 1)} · ${sgn(p.ev * 100, 1)}% value</div></td>
-      <td class="num">${has(p.sog) ? p.sog : '—'}</td>
+        <div class="mut small">${p.side === 'over' ? 'Over' : 'Under'} ${fmt(p.line, 1)} ${odds(p.price)} · proj ${fmt(p.exp ?? p.exp_sog, mk === 'pts' ? 2 : 1)} · ${sgn(p.ev * 100, 1)}% value</div></td>
+      <td class="num">${has(p.stat ?? p.sog) ? (p.stat ?? p.sog) : '—'}</td>
       <td>${p.result ? `<span class="res ${p.result === 'V' ? 'P' : p.result}">${p.result === 'V' ? 'Void' : p.result}</span>` : '<span class="mut">Pending</span>'}</td>
       <td class="num ${p.result && p.result !== 'V' ? (p.units_won >= 0 ? 'pos' : 'neg') : 'mut'}">${p.result && p.result !== 'V' ? sgn(p.units_won, 2) + 'u' : '—'}</td></tr>`).join('')
     || '<tr><td colspan="5" class="mut">No props locked yet.</td></tr>';
   return `<div class="strip"><div class="stat"><div class="k">Beta props</div><div class="v num">${n ? `${r.w}-${r.l}` : '—'}</div>
       <div class="d">${n ? `${fmt(r.w / n * 100, 0)}% · <span class="${r.units >= 0 ? 'pos' : 'neg'}">${sgn(r.units, 2)}u</span> · ROI ${sgn(r.units / r.risked * 100, 1)}%` : 'no graded props yet'}${r.pending ? ` · ${r.pending} pending` : ''}</div></div></div>
-    <div class="panel"><div class="table-wrap"><table><thead><tr><th>Date</th><th>Play</th><th>Shots</th><th>Result</th><th>Units</th></tr></thead>
+    <div class="panel"><div class="table-wrap"><table><thead><tr><th>Date</th><th>Play</th><th>${PROP_MK[mk].stat}</th><th>Result</th><th>Units</th></tr></thead>
       <tbody>${rows}</tbody></table></div></div>`;
 }
 function renderNHLProps() {
-  const P = S.nhl && S.nhl.props;
-  const head = sub => `<div class="page-head"><div><h1>NHL <em>props</em> <span class="tag beta">BETA</span></h1>${sub ? `<div class="sub">${sub}</div>` : ''}</div></div>${nhlViews('props')}${nhlScoreboard('props')}`;
-  if (!P) { $app.innerHTML = `${head('')}<div class="empty">Props are built at the next NHL run.</div>`; return; }
   const ui = S.ui.nhlProps = S.ui.nhlProps || { view: 'value' };   // opens on tonight's picks, best first
-  const L = P.slate || [], logos = P.logos || {}, evMin = P.prob_min ?? 0.60;
-  const sideP = p => has(p.p_over) ? (p.locked ? (p.locked === 'over' ? p.p_over : 1 - p.p_over) : Math.max(p.p_over, 1 - p.p_over)) : 0;
-  const isVal = p => p.locked || sideP(p) >= evMin;   // our side 60%+ (props pick on the projection, not the price)
+  const mk = ui.mkt === 'pts' ? 'pts' : 'sog', M = PROP_MK[mk], P = nhlProps(mk);
+  const tabs = `<div class="pp-mkt">${Object.entries(PROP_MK).map(([k, m]) => `<button type="button" class="pp-mt${k === mk ? ' on' : ''}" data-pm="${k}">${m.tab}</button>`).join('')}</div>`;
+  const head = sub => `<div class="page-head"><div><h1>NHL <em>props</em> <span class="tag beta">BETA</span></h1>${sub ? `<div class="sub">${sub}</div>` : ''}</div></div>${nhlViews('props')}${tabs}${nhlScoreboard('props')}`;
+  const wire = () => $app.querySelectorAll('[data-pm]').forEach(b => b.onclick = () => { ui.mkt = b.dataset.pm; renderNHLProps(); });
+  if (!P) { $app.innerHTML = `${head('')}<div class="empty">${M.name} props are built at the next NHL run.</div>`; wire(); return; }
+  const L = P.slate || [], logos = P.logos || {}, evMin = P.ev_min_blend ?? 0.05;
+  const sideP = p => has(p.ev_bl_over) ? (p.locked ? (p.locked === 'over' ? p.ev_bl_over : p.ev_bl_under) : propBlendEv(p)) : -1;
+  const isVal = p => p.locked || sideP(p) >= evMin;   // 5%+ value on the 50/50 blend of our chance and DraftKings'
   const ranked = L.filter(isVal).sort((x, y) => sideP(y) - sideP(x)), rankOf = new Map(ranked.map((p, i) => [p, i + 1]));
   const nVal = L.filter(isVal).length, r = P.record;
   const chips = [['value', `Picks (${nVal})`], ['all', `All (${L.length})`], ['results', 'Results']]
     .map(([k, l]) => `<button class="chip${ui.view === k ? ' on' : ''}" data-pv="${k}">${l}</button>`).join('');
+  const thead = '<thead><tr><th>Player</th><th class="num">Line</th><th class="num">Proj</th><th class="num pp-o">Over %</th><th>Play</th></tr></thead>';
   let body;
-  if (ui.view === 'results') body = propsResults(P);
+  if (ui.view === 'results') body = propsResults(P, mk);
   else {
     const show = ui.view === 'value' ? L.filter(isVal) : L;
     if (ui.view === 'value') {   // one list, highest % first: most people play the top 3-5
-      body = ranked.length ? `<div class="pp-game"><div class="pp-gh"><b>Tonight's props, best first</b><span class="mut small">top 5 highlighted</span></div>
-        <div class="table-wrap"><table class="pp-table"><thead><tr><th>Player</th><th class="num">Line</th><th class="num">Proj</th><th class="num pp-o">Over %</th><th>Play</th></tr></thead>
-        <tbody>${ranked.map(p => propRow(p, evMin, logos, rankOf.get(p))).join('')}</tbody></table></div></div>` : `<div class="empty">No props at ${Math.round(evMin * 100)}%+ yet.</div>`;
+      body = ranked.length ? `<div class="pp-game"><div class="pp-gh"><b>Tonight's ${M.what} props, best first</b><span class="mut small">top 5 highlighted</span></div>
+        <div class="table-wrap"><table class="pp-table">${thead}
+        <tbody>${ranked.map(p => propRow(p, evMin, logos, rankOf.get(p), mk)).join('')}</tbody></table></div></div>` : `<div class="empty">No ${M.what} props with ${Math.round(evMin * 100)}%+ value yet.</div>`;
     } else {
     const games = [...new Map(L.map(p => [p.game_id, p])).values()].sort((x, y) => (x.start_utc || '').localeCompare(y.start_utc || ''));
     const best = p => p.locked ? 9 : sideP(p);
@@ -628,15 +638,16 @@ function renderNHLProps() {
       const rows = show.filter(p => p.game_id === g.game_id).sort((x, y) => best(y) - best(x));
       if (!rows.length) return '';
       return `<div class="pp-game"><div class="pp-gh">${logos[g.away_abbrev] ? `<img class="logo" src="${esc(logos[g.away_abbrev])}" alt="">` : ''}<b>${esc(g.away_abbrev)}</b><span class="mut">@</span>${logos[g.home_abbrev] ? `<img class="logo" src="${esc(logos[g.home_abbrev])}" alt="">` : ''}<b>${esc(g.home_abbrev)}</b><span class="mut small">${esc(etTime(g.start_utc))}</span></div>
-        <div class="table-wrap"><table class="pp-table"><thead><tr><th>Player</th><th class="num">Line</th><th class="num">Proj</th><th class="num pp-o">Over %</th><th>Play</th></tr></thead><tbody>${rows.map(p => propRow(p, evMin, logos, rankOf.get(p))).join('')}</tbody></table></div></div>`;
-    }).join('') || `<div class="empty">No DraftKings shots lines posted yet.</div>`;
+        <div class="table-wrap"><table class="pp-table">${thead}<tbody>${rows.map(p => propRow(p, evMin, logos, rankOf.get(p), mk)).join('')}</tbody></table></div></div>`;
+    }).join('') || `<div class="empty">No DraftKings ${M.what} lines posted yet.</div>`;
     }
   }
   const day = L.length ? niceDate(L[0].game_date, { month: 'short', day: 'numeric' }) : '';
-  $app.innerHTML = `${head(`Shots on goal${day ? ' · ' + esc(day) : ''}${r && r.w + r.l ? ` · beta record ${r.w}-${r.l}, <span class="${r.units >= 0 ? 'pos' : 'neg'}">${sgn(r.units, 2)}u</span>` : ''}`)}
-    <p class="pr-intro mut">Our projected shots vs DraftKings. Picks = the side we make 60%+ likely, best first.</p>
+  $app.innerHTML = `${head(`${M.name}${day ? ' · ' + esc(day) : ''}${r && r.w + r.l ? ` · beta record ${r.w}-${r.l}, <span class="${r.units >= 0 ? 'pos' : 'neg'}">${sgn(r.units, 2)}u</span>` : ''}`)}
+    <p class="pr-intro mut">Our projected ${M.what} vs DraftKings. Picks = ${Math.round(evMin * 100)}%+ value on a 50/50 blend of our chance and DraftKings', best first.</p>
     <div class="controls">${chips}</div>${body}`;
   $app.querySelectorAll('[data-pv]').forEach(b => b.onclick = () => { ui.view = b.dataset.pv; renderNHLProps(); });
+  wire();
 }
 // Results: every beta pick from the current model, newest first, with record / units / ROI by market
 function renderNHLResults() {
@@ -1511,15 +1522,18 @@ function nhlPlaysLocked(day = nhlDay()) {
       time: nhlTime(g.time).replace(' ET', ''), note: (NHL_MKT[p.market] || p.market).toLowerCase(), edge: sgn(p.ev * 100) + '%', small: 'value', status: p.result || 'locked', w: p.ev };
   })).sort((x, y) => y.w - x.w);
 }
-function propPlays() {
-  const P = S.nhl && S.nhl.props; if (!P) return [];
-  const day = nhlDay(), gid = {};
-  (P.slate || []).forEach(r => { gid[r.player + '|' + r.team] = r.game_id; });
-  return (P.history || []).filter(p => p.game_date === day).map(p => ({
-    go: { hash: '#/nhl/props', id: `prop-${gid[p.player + '|' + p.team]}-${T_(p.player)}` }, logo: (P.logos || {})[p.team], color: NHL_COLORS[p.team],
-    pick: `${p.player} ${p.side === 'over' ? 'Over' : 'Under'} ${fmt(p.line)}`, price: p.price, game: `${p.away_abbrev} @ ${p.home_abbrev}`, time: '',
-    note: `shots · proj ${fmt(p.exp_sog)}`, edge: Math.round(p.prob * 100) + '%', small: 'model', status: p.result === 'V' ? 'P' : p.result || 'locked', w: p.prob }))
-    .sort((x, y) => y.w - x.w).map((p, i) => ({ ...p, top: i < 5 }));   // best first; most people play the top 3-5
+function propPlays() {   // shots and points props locked today, one list, best % first
+  const day = nhlDay(), out = [];
+  for (const mk of ['sog', 'pts']) {
+    const P = nhlProps(mk); if (!P) continue;
+    const gid = {};
+    (P.slate || []).forEach(r => { gid[r.player + '|' + r.team] = r.game_id; });
+    (P.history || []).filter(p => p.game_date === day).forEach(p => out.push({
+      go: { hash: '#/nhl/props', mkt: mk, id: propId(mk, gid[p.player + '|' + p.team], p.player) }, logo: (P.logos || {})[p.team], color: NHL_COLORS[p.team],
+      pick: `${p.player} ${p.side === 'over' ? 'Over' : 'Under'} ${fmt(p.line)} ${PROP_MK[mk].unit}`, price: p.price, game: `${p.away_abbrev} @ ${p.home_abbrev}`, time: '',
+      note: `${PROP_MK[mk].note} · proj ${fmt(p.exp ?? p.exp_sog)}`, edge: sgn(p.ev * 100) + '%', small: 'value', status: p.result === 'V' ? 'P' : p.result || 'locked', w: p.ev }));
+  }
+  return out.sort((x, y) => y.w - x.w).map((p, i) => ({ ...p, top: i < 5 }));   // best first; most people play the top 3-5
 }
 const ST_LABEL = { pick: 'Pick', locked: 'Locked', W: 'Won', L: 'Lost', P: 'Push' };
 const playCard = (p, i) => `<div class="bb" data-play="${i}" style="--c:${esc(p.color || '#ff9f3a')}">${p.logo ? `<img src="${esc(p.logo)}" alt="">` : '<span></span>'}
@@ -1592,6 +1606,7 @@ function injectPicks(sport, sub) {
 }
 function goTo(go) {
   S.ui.scrollTo = go.id;
+  if (go.mkt) S.ui.nhlProps = { ...(S.ui.nhlProps || { view: 'value' }), mkt: go.mkt };   // props: open the right sub tab
   if (location.hash === go.hash) route(); else location.hash = go.hash;
 }
 // Game of the night: the most intriguing game = both teams good x close game (CBB: our v3 ranks; NHL: power ranks)
@@ -1690,14 +1705,15 @@ function nhlScoreboard(kind) {
   if (!S.nhl) return '';
   const day = nhlDay(), t0 = new Date(day + 'T12:00:00Z'), wk = new Set();
   for (let i = 1; i <= 7; i++) { const d = new Date(t0); d.setUTCDate(t0.getUTCDate() - i); wk.add(d.toISOString().slice(0, 10)); }
-  const H = kind === 'props' ? ((S.nhl.props || {}).history || []).map(p => ({ ...p, market: 'prop' })) : (S.nhl.history || []);
+  const pmk = (S.ui.nhlProps || {}).mkt === 'pts' ? 'pts' : 'sog';   // props board follows the SOG / Points sub tab
+  const H = kind === 'props' ? ((nhlProps(pmk) || {}).history || []).map(p => ({ ...p, market: 'prop' })) : (S.nhl.history || []);
   const tally = ps => { const s = { w: 0, l: 0, p: 0, units: 0, pend: 0 };
     for (const p of ps) { if (!p.result) { s.pend++; continue; } if (p.result === 'V') continue;
       p.result === 'W' ? s.w++ : p.result === 'L' ? s.l++ : s.p++; s.units += p.units_won || 0; }
     return s; };
   const cell = (s, showPend) => { const n = s.w + s.l + s.p;
     return `<div class="sb-v">${n ? `<b>${s.w}-${s.l}${s.p ? '-' + s.p : ''}</b><i class="${s.units >= 0 ? 'pos' : 'neg'}">${sgn(s.units, 2)}u</i>` : showPend && s.pend ? '' : '<b class="mut">—</b>'}${showPend && s.pend ? `<em>${s.pend} pending</em>` : ''}</div>`; };
-  const MK = kind === 'props' ? [['prop', 'Props']] : [['ml', 'Moneyline'], ['total', 'Total'], ['pl', 'Puck line'], ['reg', 'Regulation']];
+  const MK = kind === 'props' ? [['prop', PROP_MK[pmk].tab]] : [['ml', 'Moneyline'], ['total', 'Total'], ['pl', 'Puck line'], ['reg', 'Regulation']];
   if (kind === 'games') {   // NHL Games page: today only, total first, then a by-bet dropdown
     const T = H.filter(p => p.game_date === day), line = s => { const n = s.w + s.l + s.p;
       return `<div class="sb-v">${n ? `<b>${s.w}-${s.l}${s.p ? '-' + s.p : ''}</b><i class="${s.units >= 0 ? 'pos' : 'neg'}">${sgn(s.units, 2)}u</i>` : s.pend ? '' : '<b class="mut">—</b>'}${s.pend ? `<em>${s.pend} pending</em>` : ''}</div>`; };
@@ -1710,7 +1726,7 @@ function nhlScoreboard(kind) {
   const rows = MK.map(([mk, lab]) => { const ps = H.filter(p => p.market === mk);
     if (!ps.length && mk !== 'ml' && mk !== 'prop') return '';
     return `<span class="sb-m">${lab}</span>${cell(tally(ps.filter(p => p.game_date === day)), true)}${cell(tally(ps.filter(p => wk.has(p.game_date))))}${cell(tally(ps))}`; }).join('');
-  const ver = kind === 'props' ? (S.nhl.props && S.nhl.props.version) || 'beta' : S.nhl.model_version || 'beta';
+  const ver = kind === 'props' ? (nhlProps(pmk) || {}).version || 'beta' : S.nhl.model_version || 'beta';
   return `<div class="recbar sb sb4"><div class="sb-h"><span class="sb-t">Scoreboard</span><span class="sb-live">beta picks · ${esc(ver)}</span>
       <a class="sb-go" href="#/nhl/results">Full results ›</a></div>
     <div class="sb-g"><span></span><span class="sb-k">Today</span><span class="sb-k">Last 7</span><span class="sb-k">Season</span>${rows}</div></div>`;
@@ -1720,11 +1736,12 @@ function nhlScoreboard(kind) {
    in the browser as games go final, like the CBB live record. Nothing is saved: the morning NHL run still writes the
    official results. Regulation picks lose if the game went to OT / shootout; a prop player who didn't dress is void. */
 const NHL_ESPN_ABBR = { NJ: 'NJD', SJ: 'SJS', TB: 'TBL', LA: 'LAK', UTAH: 'UTA', MON: 'MTL', CLS: 'CBJ' };
-const NLIVE = { finals: {}, sog: {}, at: null, timer: null };
+const NLIVE = { finals: {}, box: {}, at: null, timer: null };   // box: game -> player -> { sog, pts }
+const allPropHist = () => [...((S.nhl.props || {}).history || []), ...((S.nhl.props_pts || {}).history || [])];
 async function fetchNhlLive() {
   const day = S.nhl && nhlDay(); if (!day) return;
   const sb = await fetch(`https://site.api.espn.com/apis/site/v2/sports/hockey/nhl/scoreboard?dates=${day.replace(/-/g, '')}`, { cache: 'no-store' }).then(r => r.json());
-  const P = (S.nhl.props || {}).history || [];
+  const P = allPropHist();
   const want = new Set(P.filter(p => p.game_date === day && !p.result).map(p => p.away_abbrev + '@' + p.home_abbrev));
   for (const ev of sb.events || []) {
     if (!(ev.status && ev.status.type && ev.status.type.completed)) continue;
@@ -1732,15 +1749,15 @@ async function fetchNhlLive() {
     for (const x of ev.competitions[0].competitors) t[x.homeAway] = { ab: NHL_ESPN_ABBR[x.team.abbreviation] || x.team.abbreviation, score: +x.score };
     const key = t.away.ab + '@' + t.home.ab, det = ev.status.type.shortDetail || '';
     NLIVE.finals[key] = { home: t.home.score, away: t.away.score, reg: !/OT|SO/.test(det) };
-    if (want.has(key) && !NLIVE.sog[key]) {
+    if (want.has(key) && !NLIVE.box[key]) {
       const s = await fetch(`https://site.api.espn.com/apis/site/v2/sports/hockey/nhl/summary?event=${ev.id}`, { cache: 'no-store' }).then(r => r.json()).catch(() => null);
       if (s && s.boxscore) {
         const m = {};
         for (const tp of s.boxscore.players || []) for (const grp of tp.statistics || []) {
-          const i = (grp.labels || []).indexOf('S');          // "S" = shots on goal (checked against the NHL box score)
-          if (i >= 0) for (const a of grp.athletes || []) m[a.athlete.displayName] = +a.stats[i];
+          const L = grp.labels || [], i = L.indexOf('S'), g = L.indexOf('G'), a = L.indexOf('A');   // "S" = shots on goal (checked against the NHL box score)
+          if (i >= 0) for (const x of grp.athletes || []) m[x.athlete.displayName] = { sog: +x.stats[i], pts: (+x.stats[g] || 0) + (+x.stats[a] || 0) };
         }
-        NLIVE.sog[key] = m;
+        NLIVE.box[key] = m;
       }
     }
   }
@@ -1761,25 +1778,26 @@ function applyNhlLive() {
   const setR = (p, r) => { if (r && !p.result) { p.result = r; p.units_won = units(p, r); p.live = true; } };
   for (const p of S.nhl.history || []) if (p.game_date === day) setR(p, nhlGrade(p, NLIVE.finals[p.away_abbrev + '@' + p.home_abbrev]));
   for (const g of nhlToday()) for (const p of g.picks || []) setR(p, nhlGrade(p, NLIVE.finals[g.away.abbr + '@' + g.home.abbr]));
-  for (const p of ((S.nhl.props || {}).history || [])) {
+  for (const p of allPropHist()) {
     if (p.game_date !== day || p.result) continue;
-    const key = p.away_abbrev + '@' + p.home_abbrev, m = NLIVE.sog[key];
+    const key = p.away_abbrev + '@' + p.home_abbrev, m = NLIVE.box[key];
     if (!NLIVE.finals[key] || !m) continue;
-    const s = m[p.player];
-    if (s === undefined) { p.result = 'V'; p.units_won = 0; p.live = true; continue; }
-    p.sog = s; setR(p, (s > p.line) === (p.side === 'over') ? 'W' : 'L');
+    const b = m[p.player];
+    if (b === undefined) { p.result = 'V'; p.units_won = 0; p.live = true; continue; }
+    const s = p.market === 'pts' ? b.pts : b.sog;
+    p.stat = s; setR(p, (s > p.line) === (p.side === 'over') ? 'W' : 'L');
   }
 }
 async function refreshNhlLive() {
   try { await fetchNhlLive(); applyNhlLive(); } catch (e) { return; }
   const h = location.hash || '#/', y = window.scrollY;
   if (h === '#/' || h === '' || h.startsWith('#/nhl')) { route(); window.scrollTo(0, y); }
-  const day = nhlDay(), pend = [...(S.nhl.history || []), ...(((S.nhl.props || {}).history) || [])].some(p => p.game_date === day && !p.result);
+  const day = nhlDay(), pend = [...(S.nhl.history || []), ...allPropHist()].some(p => p.game_date === day && !p.result);
   if (!pend && NLIVE.timer) { clearInterval(NLIVE.timer); NLIVE.timer = null; }
 }
 function startNhlLive() {
   if (!S.nhl) return;
-  const day = nhlDay(), pend = [...(S.nhl.history || []), ...(((S.nhl.props || {}).history) || [])].some(p => p.game_date === day && !p.result);
+  const day = nhlDay(), pend = [...(S.nhl.history || []), ...allPropHist()].some(p => p.game_date === day && !p.result);
   if (!pend) return;
   refreshNhlLive();
   NLIVE.timer = setInterval(() => { if (!document.hidden) refreshNhlLive(); }, LIVE_EVERY_MS);

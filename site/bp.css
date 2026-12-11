@@ -316,3 +316,8 @@ tr[id^="prop-"] { scroll-margin-top: 150px; }
 .recbar.sbday .sbday-d summary { cursor: pointer; padding: 4px 12px 8px; font: 600 12px Barlow; letter-spacing: .12em; text-transform: uppercase; color: var(--blue); list-style: none; }
 .recbar.sbday .sbday-d summary::-webkit-details-marker { display: none; }
 .recbar.sbday .sbday-r { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 6px 12px; border-top: 1px dashed var(--line); }
+/* NHL props sub tabs: SOG / Points (Dec 11 2026) */
+.pp-mkt { display: flex; gap: 0; margin: 4px 0 14px; border: 2px solid var(--line-2); box-shadow: 3px 3px 0 #000; width: max-content; }
+.pp-mkt .pp-mt { appearance: none; border: 0; background: var(--panel); color: var(--muted); font: 700 14px Barlow; letter-spacing: .1em; text-transform: uppercase; padding: 9px 22px; cursor: pointer; }
+.pp-mkt .pp-mt + .pp-mt { border-left: 2px solid var(--line-2); }
+.pp-mkt .pp-mt.on { background: var(--violet); color: #0b0d24; }

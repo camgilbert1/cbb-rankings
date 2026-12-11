@@ -18,7 +18,8 @@ Model (backtested on 2025-26 and 2026-27 with monthly refits; calibrated within 
     over/under chances from a negative binomial (a Poisson with slightly fatter tails, fitted on the same data)
 Tested and dropped: arena scorer bias, opponent attempts allowed, game script, defensemen x opponent.
 
-Beta plays: the side our projection makes 60%+ likely locks at any run from 4h before the day's first puck drop (Dec 11 2026) until the game starts, whatever the price (price recorded for units) (first lock per
+Beta plays (Dec 11 2026): the side with 5%+ value at DraftKings' price on a 50/50 blend of our chance and DraftKings'
+no-vig chance locks at any run from 4h before the day's first puck drop until the game starts (first lock per
 player per game stands). Lineups: each team's last lineup minus ESPN's Out / IR list, plus anyone DraftKings posts a
 line for who isn't listed out.
 """
@@ -44,13 +45,23 @@ PROPS_PICKS = os.path.join(ROOT, 'props_picks.parquet')
 ATHLETES = os.path.join(ROOT, 'espn_athletes.parquet')      # ESPN athlete id -> name cache (saves ~150 calls a run)
 UA = {'User-Agent': 'hobby-nhl-model/0.1'}
 PROPBETS = 'https://sports.core.api.espn.com/v2/sports/hockey/leagues/nhl/events/{e}/competitions/{e}/odds/100/propBets'
-PROPS_VERSION = 'sog1'      # stamped on every play; the site's props record covers this version only
+PROPS_VERSION = 'sog2'      # stamped on every play; the site's props record covers this version only
+                            # (sog2 Dec 11 2026: blend rule below; sog1 = 60%+ / value rules, Dec 10)
+PTS_VERSION = 'pts1'        # points props (Dec 11 2026): own version and record
+BLEND_W = 0.5               # Dec 11 2026 (user, after Sushi Bet showed 2 plays to our 15-40): a play locks when its value
+EV_MIN_BLEND = 0.05         # at DraftKings' price on P = 50% ours + 50% DraftKings no-vig is 5%+ (as ML / puck line).
+                            # Every price-based rule leans under: DraftKings prices overs high (its shots lines ran ~4%
+                            # above actual shots while ours matched). Milestone ladders (alt overs) are the next step.
+VERSION = {'sog': PROPS_VERSION, 'pts': PTS_VERSION}
+# ESPN propBets type names: (over/under market, milestone ladder used to tell the over price from the under)
+MARKETS = {'sog': ('Total Shots on Goal', 'Shots on Goal Milestones'), 'pts': ('Total Points', 'Points Milestones')}
 EV_MIN = 0.06               # kept for display / history; no longer gates picks
 PROB_MIN = 0.60             # Dec 10 2026 (user): props pick on the projection, not the price: our side 60%+
                             # backtest (prop-line players, 2 seasons): said 60-65% -> hit 63.0%, 65-70% -> 66.2%
 LOCK_HOURS = 4              # Dec 11 2026 (user): plays lock only within 4h of the day's first puck drop (like regulation)
 H, K, HT = 40, 150, 10     # player decay (games), shrinkage (minutes), minutes decay (games)
 FE = ['l_r', 'l_opp', 'l_tm', 'home', 'po', 'l_a', 'e_pp', 'pp_x_pen', 'b2b', 'opp_b2b', 'l_toichg', 'l_miss', 'l_ssn', 'l_ssn_a']
+FP = ['l_off', 'l_rp', 'l_ix', 'l_xf', 'l_ssn_p', 'l_lam', 'e_pp', 'pp_x_pen', 'pp_q', 'home', 'b2b', 'opp_b2b', 'l_toichg', 'l_miss']
 TF = ['l_e10', 'l_e40', 'l_last', 'l_miss', 'e_pp', 'D', 'b2b', 'po', 'few_games']
 
 
@@ -85,9 +96,10 @@ def _history():
     sh = pd.read_parquet(os.path.join(ROOT, 'shots.parquet'), columns=['game_id', 'shooter_id', 'period_type'])
     att = sh[sh['period_type'] != 'SO'].groupby(['game_id', 'shooter_id']).size().rename('att').reset_index()
     s = s.merge(att.rename(columns={'shooter_id': 'player_id'}), on=['game_id', 'player_id'], how='left').fillna({'att': 0})
-    oi = pd.read_parquet(os.path.join(ROOT, 'onice.parquet'), columns=['game_id', 'player_id', 'toi_pp', 'tm_toi_pk'])
+    oi = pd.read_parquet(os.path.join(ROOT, 'onice.parquet'), columns=['game_id', 'player_id', 'toi_pp', 'tm_toi_pk', 'toi5', 'xgf5', 'xgf_pp'])
     s = s.merge(oi, on=['game_id', 'player_id'], how='left')
-    s[['toi_pp', 'tm_toi_pk']] = s[['toi_pp', 'tm_toi_pk']].fillna(0)
+    oc = ['toi_pp', 'tm_toi_pk', 'toi5', 'xgf5', 'xgf_pp']
+    s[oc] = s[oc].fillna(0)
     return s
 
 
@@ -108,11 +120,13 @@ def _tonight(s, up, out_players, extra):
     return pd.DataFrame(rows)
 
 
-def _features(s):
+def _features(s, lam=None):
+    """lam: game_id -> lam (home) / lam_a (away), our game model's expected goals (out of sample for past games);
+    needed for the points model (teams we expect to score more give their players more points)."""
     s = s.copy()
     s['home'] = (s['team_id'] == s['home_id']).astype(int)
     s['opp'] = np.where(s['home'] == 1, s['away_id'], s['home_id'])
-    for c in ('sog', 'att', 'toi_pp', 'tm_toi_pk', 'goals'):
+    for c in ('sog', 'att', 'toi_pp', 'tm_toi_pk', 'goals', 'assists', 'ixg', 'toi5', 'xgf5', 'xgf_pp'):
         s[c] = s[c].fillna(0)
     s = s.sort_values(['start_utc', 'game_id']).reset_index(drop=True)
     s['toi0'] = s['toi'].fillna(0)
@@ -171,6 +185,27 @@ def _features(s):
     s['D'] = (s['pos'] == 'D').astype(int)
     s['l_e10'], s['l_e40'], s['l_last'] = np.log(s['e_toi']), np.log(s['e_toi40']), np.log(s['last_toi'].clip(3))
     s['l_miss'] = np.log1p(s['miss_toi'] / s['n_pos'] / s['e_toi'])
+
+    # points (Dec 11 2026): decayed points / individual xG / on-ice 5v5 xGF rates (shrunk to the position average),
+    # season-to-date points, on-ice power-play xGF, and our game model's expected goals for his team tonight
+    s['pts'] = s['goals'] + s['assists']
+    d = _dsum(s, 'player_id', ['pts', 'ixg', 'toi0', 'xgf5', 'toi5', 'xgf_pp', 'toi_pp'], H)
+    hist = s[s['toi'].notna()]
+    for c, num, den in (('r_pts', 'pts', 'toi0'), ('r_ixg', 'ixg', 'toi0'), ('r_xgf5', 'xgf5', 'toi5')):
+        pr = hist.groupby('pos')[num].sum() / hist.groupby('pos')[den].sum()
+        s[c] = (d[num] + s['pos'].map(pr) * K) / (d[den] + K) * 60
+    s['c_pts'] = s.groupby(['player_id', 'season'])['pts'].cumsum() - s['pts']
+    s['l_ssn_p'] = np.log(((s['c_pts'] + s['r_pts']) / (s['c_toi0'] + 60) * 60) / s['r_pts'])
+    s['r_ppx'] = (d['xgf_pp'] + 0.1 * 20) / (d['toi_pp'] + 20) * 60
+    s['l_rp'], s['l_ix'], s['l_xf'] = np.log(s['r_pts']), np.log(s['r_ixg']), np.log(s['r_xgf5'])
+    s['pp_q'] = s['e_pp'] * np.log(s['r_ppx'] / s['r_ppx'].median())
+    if lam is not None:
+        s = s.merge(lam[['lam', 'lam_a']], left_on='game_id', right_index=True, how='left')
+        s['tm_lam'] = np.where(s['home'] == 1, s['lam'], s['lam_a'])
+        s['l_lam'] = np.log(s['tm_lam'] / s.groupby('season')['tm_lam'].transform('mean'))
+        s = s.drop(columns=['lam', 'lam_a'])
+    else:
+        s['l_lam'] = np.nan
     return s
 
 
@@ -192,9 +227,29 @@ def _fit_predict(s):
     tr = hist[hist['toi'] > 3]
     bt = np.linalg.lstsq(Xt(tr), np.log(tr['toi'].values), rcond=None)[0]
     off_h, off_n = Xt(hist) @ bt + np.log(1 / 60), Xt(new) @ bt + np.log(1 / 60)
-    k = (hist['season'] >= 20222023).values
-    X = np.column_stack([np.ones(len(hist))] + [hist[c].values for c in FE])[k]
-    y, off = hist['sog'].values[k].astype(float), off_h[k]
+    out = new[['game_id', 'team_id', 'player_id', 'name', 'pos']].copy()
+    out['exp_toi'] = np.exp(off_n) * 60
+    # points also get the minutes as a free feature: points grow faster than minutes (top line / PP); backtest +0.31,
+    # log loss better all 3 seasons and less under-projection of the top players
+    hist, new = hist.assign(l_off=off_h), new.assign(l_off=off_n)
+    alpha = {}
+    # shots: 2022-23 on; points: games with our game model's expected goals (2023-24 on, out of sample)
+    for mk, y_col, F, k in (('sog', 'sog', FE, (hist['season'] >= 20222023).values),
+                            ('pts', 'pts', FP, hist['l_lam'].notna().values)):
+        if not k.any():
+            out['exp_' + mk], alpha[mk] = np.nan, np.nan
+            continue
+        X = np.column_stack([np.ones(len(hist))] + [hist[c].values for c in F])[k]
+        y, off = hist[y_col].values[k].astype(float), off_h[k]
+        b = _poisson(X, y, off)
+        mu = np.exp(X @ b + off)
+        alpha[mk] = float(optimize.minimize_scalar(lambda a: -nb_ll(y, mu, a).mean(), bounds=(1e-4, 2), method='bounded').x)
+        Xn = np.column_stack([np.ones(len(new))] + [new[c].values for c in F])
+        out['exp_' + mk] = np.exp(Xn @ b + off_n)
+    return out, alpha
+
+
+def _poisson(X, y, off):
     b = np.zeros(X.shape[1])
     b[0] = np.log(y.mean() / np.exp(off).mean())
     for _ in range(60):
@@ -204,13 +259,7 @@ def _fit_predict(s):
         b = nb
         if done:
             break
-    mu = np.exp(X @ b + off)
-    a = optimize.minimize_scalar(lambda a: -nb_ll(y, mu, a).mean(), bounds=(1e-4, 2), method='bounded').x
-    Xn = np.column_stack([np.ones(len(new))] + [new[c].values for c in FE])
-    out = new[['game_id', 'team_id', 'player_id', 'name', 'pos']].copy()
-    out['exp_toi'] = np.exp(off_n) * 60
-    out['exp_sog'] = np.exp(Xn @ b + off_n)
-    return out, float(a)
+    return b
 
 
 # ---------------------------------------------------------------- DraftKings lines (ESPN)
@@ -250,7 +299,8 @@ def _athletes(refs):
 
 
 def espn_sog(day):
-    """DraftKings shots-on-goal over/unders from ESPN, one row per player. ESPN doesn't label the two prices; they come
+    """DraftKings shots-on-goal and points over/unders from ESPN (market 'sog' / 'pts'), one row per player per market.
+    ESPN doesn't label the two prices; they come
     over-then-under, checked against the player's milestone ladder (over L = (L+0.5)+ shots) when it's there."""
     sb = requests.get(NL.SB.format(d=day.replace('-', '')), headers=UA, timeout=30).json()
     raw = []
@@ -261,24 +311,25 @@ def espn_sog(day):
         if r.status_code != 200:
             continue
         it = r.json().get('items', [])
-        ms = {}
-        for x in it:
-            if (x.get('type') or {}).get('name') == 'Shots on Goal Milestones':
-                ms[(x['athlete']['$ref'], ((x.get('current') or {}).get('target') or {}).get('value'))] = _american(x['odds']['american']['value'])
-        by = {}
-        for x in it:
-            if (x.get('type') or {}).get('name') == 'Total Shots on Goal':
-                by.setdefault((x['athlete']['$ref'], float(x['odds']['total']['value'])), []).append(x)
-        for (aref, line), xs in by.items():
-            if len(xs) != 2:
-                continue
-            o, u = (_american(x['odds']['american']['value']) for x in xs)
-            oo, uo = (_american(x['odds']['american'].get('open', x['odds']['american']['value'])) for x in xs)
-            m = ms.get((aref, line + 0.5))
-            if m is not None and abs(_imp(u) - _imp(m)) < abs(_imp(o) - _imp(m)):
-                o, u, oo, uo = u, o, uo, oo
-            raw.append({'aref': aref, 'home_abbrev': t['home'], 'away_abbrev': t['away'], 'line': line, 'over': o, 'under': u,
-                        'over_open': oo, 'under_open': uo, 'checked': m is not None, 'updated': xs[0].get('lastUpdated')})
+        for mk, (tot_name, ms_name) in MARKETS.items():
+            ms = {}
+            for x in it:
+                if (x.get('type') or {}).get('name') == ms_name:
+                    ms[(x['athlete']['$ref'], ((x.get('current') or {}).get('target') or {}).get('value'))] = _american(x['odds']['american']['value'])
+            by = {}
+            for x in it:
+                if (x.get('type') or {}).get('name') == tot_name:
+                    by.setdefault((x['athlete']['$ref'], float(x['odds']['total']['value'])), []).append(x)
+            for (aref, line), xs in by.items():
+                if len(xs) != 2:
+                    continue
+                o, u = (_american(x['odds']['american']['value']) for x in xs)
+                oo, uo = (_american(x['odds']['american'].get('open', x['odds']['american']['value'])) for x in xs)
+                m = ms.get((aref, line + 0.5))
+                if m is not None and abs(_imp(u) - _imp(m)) < abs(_imp(o) - _imp(m)):
+                    o, u, oo, uo = u, o, uo, oo
+                raw.append({'market': mk, 'aref': aref, 'home_abbrev': t['home'], 'away_abbrev': t['away'], 'line': line, 'over': o,
+                            'under': u, 'over_open': oo, 'under_open': uo, 'checked': m is not None, 'updated': xs[0].get('lastUpdated')})
     if not raw:
         return pd.DataFrame()
     df = pd.DataFrame(raw)
@@ -289,13 +340,14 @@ def espn_sog(day):
     df['key'] = df['aref'].map(lambda a: plain(f'{ath[a][1][:1]}. {ath[a][2]}'))
     # a player with two posted lines keeps the one nearest even money
     df['gap'] = (df['over'].map(_imp) - 0.5).abs()
-    return df.sort_values('gap').drop_duplicates(['home_abbrev', 'away_abbrev', 'espn_id']).drop(columns=['aref', 'gap'])
+    return df.sort_values('gap').drop_duplicates(['market', 'home_abbrev', 'away_abbrev', 'espn_id']).drop(columns=['aref', 'gap'])
 
 
 # ---------------------------------------------------------------- run / lock / grade
 
-def slate(day, up, out_players):
-    """Tonight's lines joined to our projections (no files written)."""
+def slate(day, up, out_players, lam=None):
+    """Tonight's lines (shots 'sog' and points 'pts') joined to our projections (no files written). lam: see _features
+    (without it points stay unprojected)."""
     lines = espn_sog(day)
     if lines.empty:
         return lines
@@ -304,32 +356,41 @@ def slate(day, up, out_players):
                         on=['home_abbrev', 'away_abbrev'])
     recent = s[s['season'] == s['season'].max()].sort_values('start_utc').groupby('player_id').tail(1)
     recent = recent.assign(key=recent['name'].map(plain))[['player_id', 'team_id', 'key']]
-    m = lines.merge(recent, on='key')
+    m = lines.drop_duplicates(['game_id', 'espn_id']).merge(recent, on='key')
     m = m[(m['team_id'] == m['home_id']) | (m['team_id'] == m['away_id'])]
     m = m.drop_duplicates(['game_id', 'espn_id'], keep=False)          # ambiguous names stay unprojected
     lines = lines.merge(m[['game_id', 'espn_id', 'player_id', 'team_id']], on=['game_id', 'espn_id'], how='left')
     extra = set(zip(m['team_id'], m['player_id']))
     tn = _tonight(s, up, out_players, extra)
-    pred, a = _fit_predict(_features(pd.concat([s, tn], ignore_index=True)))
+    pred, a = _fit_predict(_features(pd.concat([s, tn], ignore_index=True), lam))
     g = pd.read_parquet(os.path.join(ROOT, 'games.parquet'), columns=['home_id', 'home_abbrev', 'away_id', 'away_abbrev'])
     abbr = {**dict(zip(g['home_id'], g['home_abbrev'])), **dict(zip(g['away_id'], g['away_abbrev']))}
-    j = lines.merge(pred[['game_id', 'player_id', 'pos', 'exp_toi', 'exp_sog']], on=['game_id', 'player_id'], how='left')
+    j = lines.merge(pred[['game_id', 'player_id', 'pos', 'exp_toi', 'exp_sog', 'exp_pts']], on=['game_id', 'player_id'], how='left')
+    pts = j['market'] == 'pts'
+    j['exp'] = np.where(pts, j['exp_pts'], j['exp_sog'])               # this row's projection (shots or points)
+    j.loc[pts, 'exp_sog'] = np.nan
+    j = j.drop(columns=['exp_pts'])
     j['team'] = j['team_id'].map(abbr)
-    j['p_over'] = [p_over(mu, ln, a) if mu == mu else np.nan for mu, ln in zip(j['exp_sog'], j['line'])]
+    j['alpha'] = j['market'].map(a)
+    j['p_over'] = [p_over(mu, ln, al) if mu == mu else np.nan for mu, ln, al in zip(j['exp'], j['line'], j['alpha'])]
     o, u = j['over'].map(_imp), j['under'].map(_imp)
     j['mkt_over'] = o / (o + u)
     j['ev_over'] = [ev(p, x) if p == p else np.nan for p, x in zip(j['p_over'], j['over'])]
     j['ev_under'] = [ev(1 - p, x) if p == p else np.nan for p, x in zip(j['p_over'], j['under'])]
-    j['alpha'] = a
-    print(f'props: {len(j)} DraftKings shots lines, {int(j["exp_sog"].notna().sum())} projected (spread alpha {a:.3f})')
+    j['p_blend_over'] = BLEND_W * j['p_over'] + (1 - BLEND_W) * j['mkt_over']     # picks: 50/50 with DraftKings
+    j['ev_bl_over'] = [ev(p, x) if p == p else np.nan for p, x in zip(j['p_blend_over'], j['over'])]
+    j['ev_bl_under'] = [ev(1 - p, x) if p == p else np.nan for p, x in zip(j['p_blend_over'], j['under'])]
+    for mk, name in (('sog', 'shots'), ('pts', 'points')):
+        jm = j[j['market'] == mk]
+        print(f'props: {len(jm)} DraftKings {name} lines, {int(jm["exp"].notna().sum())} projected (spread alpha {a.get(mk, np.nan):.3f})')
     return j.drop(columns=['home_id', 'away_id', 'key'])
 
 
-def run(day, up, out_players, now=None):
+def run(day, up, out_players, now=None, lam=None):
     now = now or datetime.now(timezone.utc)
-    j = slate(day, up, out_players)
+    j = slate(day, up, out_players, lam)
     if j.empty:
-        print('props: no DraftKings shots lines on ESPN yet')
+        print('props: no DraftKings props lines on ESPN yet')
         return
     j['run_utc'] = now.isoformat(timespec='seconds')
     cur = set(j['game_id'])
@@ -352,43 +413,50 @@ def lock(j, now, first_drop=None):
         opens = (first_drop - pd.Timedelta(hours=LOCK_HOURS)).tz_convert('America/Denver')
         print(f'props: plays lock from {opens:%I:%M %p} MT ({LOCK_HOURS}h before first puck drop); projections only this run')
         return
-    picks = pd.read_parquet(PROPS_PICKS) if os.path.exists(PROPS_PICKS) else pd.DataFrame(columns=['game_id', 'espn_id'])
-    have = set(zip(picks['game_id'], picks['espn_id']))
+    picks = pd.read_parquet(PROPS_PICKS) if os.path.exists(PROPS_PICKS) else pd.DataFrame(columns=['game_id', 'espn_id', 'market'])
+    pmk = picks['market'].fillna('sog') if 'market' in picks else pd.Series('sog', index=picks.index)   # older rows = shots
+    have = set(zip(picks['game_id'], picks['espn_id'], pmk))
     new = []
     for _, r in j.iterrows():
-        if r['exp_sog'] != r['exp_sog'] or (r['game_id'], r['espn_id']) in have or pd.Timestamp(r['start_utc']) <= pd.Timestamp(now):
+        if r['exp'] != r['exp'] or (r['game_id'], r['espn_id'], r['market']) in have or pd.Timestamp(r['start_utc']) <= pd.Timestamp(now):
             continue
-        # the side our projection makes 60%+ likely, whatever the price (the price is recorded so units can be tracked)
-        side = 'over' if r['p_over'] > 0.5 else 'under'
-        if (r['p_over'] if side == 'over' else 1 - r['p_over']) < PROB_MIN:
+        # Dec 11 2026 (user): the side whose value on the 50/50 blend (ours x DraftKings no-vig) is EV_MIN_BLEND+,
+        # like the moneyline / puck line (replaces "our side 60%+, any price", which locked 15-40 a night)
+        side = 'over' if r['ev_bl_over'] >= r['ev_bl_under'] else 'under'
+        e = r['ev_bl_' + side]
+        if not e >= EV_MIN_BLEND:
             continue
-        e = r['ev_' + side]
         price = int(r[side])
         new.append({'game_id': r['game_id'], 'game_date': r['game_date'], 'start_utc': r['start_utc'],
                     'away_abbrev': r['away_abbrev'], 'home_abbrev': r['home_abbrev'], 'espn_id': r['espn_id'],
-                    'player_id': r['player_id'], 'player': r['player'], 'team': r['team'], 'line': r['line'], 'side': side,
-                    'price': price, 'prob': r['p_over'] if side == 'over' else 1 - r['p_over'], 'exp_sog': r['exp_sog'],
-                    'ev': e, 'units': 1.0, 'locked_utc': now.isoformat(timespec='seconds'), 'version': PROPS_VERSION,
-                    'sog': np.nan, 'result': None, 'units_won': np.nan})
+                    'player_id': r['player_id'], 'player': r['player'], 'team': r['team'], 'market': r['market'], 'line': r['line'],
+                    'side': side, 'price': price, 'prob': r['p_over'] if side == 'over' else 1 - r['p_over'],
+                    'p_blend': r['p_blend_over'] if side == 'over' else 1 - r['p_blend_over'],
+                    'exp_sog': r['exp_sog'], 'exp': r['exp'], 'ev': e, 'units': 1.0, 'locked_utc': now.isoformat(timespec='seconds'),
+                    'version': VERSION[r['market']], 'sog': np.nan, 'pts': np.nan, 'result': None, 'units_won': np.nan})
     if new:
         pd.concat([picks, pd.DataFrame(new)], ignore_index=True).to_parquet(PROPS_PICKS, index=False)
     print(f'props: {len(new)} beta plays locked this run')
     for x in new:
-        print(f"   {x['player']} ({x['team']}) {x['side']} {x['line']} {x['price']:+d}: proj {x['exp_sog']:.2f}, {x['prob']:.0%}, value {x['ev']:+.1%}")
+        print(f"   [{x['market']}] {x['player']} ({x['team']}) {x['side']} {x['line']} {x['price']:+d}: proj {x['exp']:.2f}, {x['prob']:.0%}, value {x['ev']:+.1%}")
 
 
 def grade():
-    """Results for finished games: shots from the box scores; a player who didn't dress is void."""
+    """Results for finished games from the box scores: shots (market 'sog') or goals + assists ('pts'); a player who
+    didn't dress is void. Rows from before the points market are shots."""
     g = pd.read_parquet(os.path.join(ROOT, 'games.parquet'), columns=['game_id'])
-    sk = pd.read_parquet(os.path.join(ROOT, 'skaters.parquet'), columns=['game_id', 'player_id', 'sog'])
+    sk = pd.read_parquet(os.path.join(ROOT, 'skaters.parquet'), columns=['game_id', 'player_id', 'sog', 'goals', 'assists'])
     final = set(g['game_id'])
-    sog = sk.set_index(['game_id', 'player_id'])['sog']
+    sk = sk.set_index(['game_id', 'player_id'])
+    stat = {'sog': sk['sog'], 'pts': sk['goals'].fillna(0) + sk['assists'].fillna(0)}
     for path in (PROPS_PICKS, PROPS_LOG):
         if not os.path.exists(path):
             continue
         df = pd.read_parquet(path)
-        if 'sog' not in df:
-            df['sog'] = np.nan
+        for c in ('sog', 'pts'):
+            if c not in df:
+                df[c] = np.nan
+        mk = df['market'].fillna('sog') if 'market' in df else pd.Series('sog', index=df.index)
         todo = df['sog'].isna() & df['game_id'].isin(final) & df['player_id'].notna()
         if path == PROPS_PICKS:
             todo &= df['result'].isna()
@@ -396,17 +464,17 @@ def grade():
         for i in df.index[todo]:
             key = (df.at[i, 'game_id'], int(df.at[i, 'player_id']))
             if path == PROPS_PICKS:
-                if key not in sog.index:
+                if key not in sk.index:
                     df.at[i, 'result'], df.at[i, 'units_won'] = 'V', 0.0
                 else:
-                    x = int(sog.loc[key])
+                    x = int(stat[mk[i]].loc[key])
                     won = (x > df.at[i, 'line']) == (df.at[i, 'side'] == 'over')
                     p = df.at[i, 'price']
-                    df.at[i, 'sog'], df.at[i, 'result'] = x, 'W' if won else 'L'
+                    df.at[i, 'sog'], df.at[i, 'pts'], df.at[i, 'result'] = int(sk['sog'].loc[key]), int(stat['pts'].loc[key]), 'W' if won else 'L'
                     df.at[i, 'units_won'] = df.at[i, 'units'] * ((100 / -p if p < 0 else p / 100) if won else -1.0)
                 n += 1
-            elif key in sog.index:
-                df.at[i, 'sog'] = int(sog.loc[key])
+            elif key in sk.index:
+                df.at[i, 'sog'], df.at[i, 'pts'] = int(sk['sog'].loc[key]), int(stat['pts'].loc[key])
                 n += 1
         if n:
             df.to_parquet(path, index=False)

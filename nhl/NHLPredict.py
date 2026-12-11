@@ -113,6 +113,8 @@ def fit_models(d):
         win, tie = _probs(j['lam'], j['lam_a'])
         parts.append(j.assign(win=win, tie=tie))
     oos = pd.concat(parts)
+    global OOS_LAM
+    OOS_LAM = oos[['lam', 'lam_a']].copy()      # out-of-sample expected goals per past game: points props feature (NHLProps)
     wc = oos.join(games[['home_score', 'away_score']], how='inner').dropna(subset=['home_score', 'away_score'])
     x = np.log(wc['win'] / (1 - wc['win'])).values[:, None]
     lw = LogisticRegression(C=1e6).fit(x, (wc['home_score'] > wc['away_score']).astype(int))
@@ -201,6 +203,7 @@ EV_MIN_ML = 0.03           # moneyline: 3%+ on the market blend below (was 6% on
 # blend log loss 0.6628 vs market 0.6639 vs ours 0.6646; ML picks at 3%+ +4.5% ROI, positive in all 4 seasons
 # (ours alone at 6%+: +2.5%, one losing season). ~7 ML plays a week; some nights none.
 BLEND_W = 0.5
+OOS_LAM = pd.DataFrame(columns=['lam', 'lam_a'])   # set by fit_models
 EV_MIN_TOT = 0.06          # totals need 6%+ (Dec 10 2026, 3 seasons: 3% +2.3% ROI, 6% +8.7%; a market blend did not help totals)
 ML_MAX_FAV = -140          # no moneyline pick on a favorite priced worse than -140 (user's limit, Dec 9 2026)
 UNITS = 1.0
@@ -497,7 +500,8 @@ def predict(day=None, update=None, save=False):
         save_predictions(j, now)
         lock_picks(j, now)
         try:
-            NPR.run(day, up, out_ids, now)                    # shots-on-goal props: lines, projections, beta plays
+            lam = pd.concat([OOS_LAM[~OOS_LAM.index.isin(j.index)], j[['lam', 'lam_a']]])
+            NPR.run(day, up, out_ids, now, lam)               # shots + points props: lines, projections, beta plays
         except Exception as e:                                # never blocks predictions
             print(f'::warning::props failed: {type(e).__name__}: {e}')
     return j

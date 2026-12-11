@@ -96,28 +96,40 @@ def _power():
             for r in df.to_dict('records')]
 
 
-def _props():
-    """Shots-on-goal props (NHLProps): today's DraftKings lines vs our projection, and the beta plays of the current
-    props version with their record. None until the first props run."""
+def _props(market='sog'):
+    """Player props (NHLProps) for one market ('sog' shots on goal, 'pts' points): today's DraftKings lines vs our
+    projection, and the beta plays of that market's current version with their record. None until the first run.
+    Rows from before the points market (no 'market' column) are shots."""
     import NHLProps
     p = os.path.join(NHLStore.PARSED, 'props.parquet')
     if not os.path.exists(p):
         return None
     sl = pd.read_parquet(p)
+    sl = sl[(sl['market'].fillna('sog') if 'market' in sl else pd.Series('sog', index=sl.index)) == market]
+    if 'exp' not in sl:
+        sl = sl.assign(exp=sl['exp_sog'])
+    sl = sl.assign(exp=sl['exp'].fillna(sl['exp_sog']) if market == 'sog' else sl['exp'])
     pp = os.path.join(NHLStore.PARSED, 'props_picks.parquet')
     picks = pd.read_parquet(pp) if os.path.exists(pp) else pd.DataFrame(columns=['game_id', 'espn_id', 'version', 'side', 'result', 'units', 'units_won', 'game_date',
                                                                               'start_utc', 'locked_utc', 'away_abbrev', 'home_abbrev'])
-    picks = picks[picks['version'] == NHLProps.PROPS_VERSION]
+    ver = NHLProps.VERSION[market]
+    picks = picks[picks['version'] == ver]
+    if 'exp' not in picks:
+        picks = picks.assign(exp=picks.get('exp_sog'))
+    picks = picks.assign(exp=picks['exp'].fillna(picks['exp_sog']) if 'exp_sog' in picks else picks['exp'],
+                         stat=picks['pts'] if market == 'pts' and 'pts' in picks else picks.get('sog'))
+    if not len(sl) and not len(picks):
+        return None
     locked = {(g, e): s for g, e, s in zip(picks['game_id'], picks['espn_id'], picks['side'])}
     cols = ['game_id', 'game_date', 'start_utc', 'away_abbrev', 'home_abbrev', 'player', 'team', 'pos', 'line', 'over', 'under',
-            'exp_sog', 'exp_toi', 'p_over', 'ev_over', 'ev_under']
+            'exp', 'exp_toi', 'p_over', 'ev_over', 'ev_under', 'p_blend_over', 'ev_bl_over', 'ev_bl_under']
     slate = [{**{k: _clean(r.get(k)) for k in cols}, 'locked': locked.get((r['game_id'], r['espn_id']))} for _, r in sl.iterrows()]
     g = picks[picks['result'].isin(['W', 'L'])]
-    hist = [{k: _clean(r.get(k)) for k in ('game_date', 'away_abbrev', 'home_abbrev', 'player', 'team', 'line', 'side', 'price', 'prob',
-                                            'exp_sog', 'ev', 'units', 'locked_utc', 'sog', 'result', 'units_won')}
+    hist = [{**{k: _clean(r.get(k)) for k in ('game_date', 'away_abbrev', 'home_abbrev', 'player', 'team', 'line', 'side', 'price', 'prob',
+                                              'exp', 'ev', 'units', 'locked_utc', 'stat', 'result', 'units_won')}, 'market': market}
             for _, r in picks.sort_values(['game_date', 'start_utc', 'locked_utc'], ascending=False).iterrows()]
     abbrs = set(sl['away_abbrev']) | set(sl['home_abbrev']) | set(picks['away_abbrev'].dropna()) | set(picks['home_abbrev'].dropna())
-    return {'version': NHLProps.PROPS_VERSION, 'ev_min': NHLProps.EV_MIN, 'prob_min': NHLProps.PROB_MIN, 'slate': slate, 'history': hist[:400],
+    return {'market': market, 'version': ver, 'ev_min': NHLProps.EV_MIN, 'prob_min': NHLProps.PROB_MIN, 'ev_min_blend': NHLProps.EV_MIN_BLEND, 'slate': slate, 'history': hist[:400],
             'record': {'w': int((g['result'] == 'W').sum()), 'l': int((g['result'] == 'L').sum()),
                        'units': round(float(g['units_won'].sum()), 2), 'risked': float(g['units'].sum()),
                        'pending': int(picks['result'].isna().sum()), 'void': int((picks['result'] == 'V').sum())},
@@ -158,7 +170,7 @@ def build(out_dir, bust=False):
     out = {'updated': datetime.now(timezone.utc).isoformat(timespec='seconds'),
            'last_run': max((g['run_utc'] for g in games if g['run_utc']), default=None), 'games': games,
            'record': _record(picks) if len(picks) else None, 'model_version': NHLStore.MODEL_VERSION,
-           'history': out_hist, 'power': _power(), 'props': _props()}
+           'history': out_hist, 'power': _power(), 'props': _props('sog'), 'props_pts': _props('pts')}
     os.makedirs(out_dir, exist_ok=True)
     with open(os.path.join(out_dir, 'nhl.json'), 'w', encoding='utf-8') as fh:
         json.dump(out, fh, ensure_ascii=False, separators=(',', ':'))
