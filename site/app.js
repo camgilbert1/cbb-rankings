@@ -1698,6 +1698,15 @@ function nhlScoreboard(kind) {
   const cell = (s, showPend) => { const n = s.w + s.l + s.p;
     return `<div class="sb-v">${n ? `<b>${s.w}-${s.l}${s.p ? '-' + s.p : ''}</b><i class="${s.units >= 0 ? 'pos' : 'neg'}">${sgn(s.units, 2)}u</i>` : showPend && s.pend ? '' : '<b class="mut">—</b>'}${showPend && s.pend ? `<em>${s.pend} pending</em>` : ''}</div>`; };
   const MK = kind === 'props' ? [['prop', 'Props']] : [['ml', 'Moneyline'], ['total', 'Total'], ['pl', 'Puck line'], ['reg', 'Regulation']];
+  if (kind === 'games') {   // NHL Games page: today only, total first, then a by-bet dropdown
+    const T = H.filter(p => p.game_date === day), line = s => { const n = s.w + s.l + s.p;
+      return `<div class="sb-v">${n ? `<b>${s.w}-${s.l}${s.p ? '-' + s.p : ''}</b><i class="${s.units >= 0 ? 'pos' : 'neg'}">${sgn(s.units, 2)}u</i>` : s.pend ? '' : '<b class="mut">—</b>'}${s.pend ? `<em>${s.pend} pending</em>` : ''}</div>`; };
+    const parts = MK.map(([mk, lab]) => [lab, T.filter(p => p.market === mk)]).filter(([, ps]) => ps.length);
+    return `<div class="recbar sb sbday"><div class="sb-h"><span class="sb-t">Scoreboard</span><span class="sb-live">${esc(niceDate(day, { weekday: 'short', month: 'short', day: 'numeric' }))}</span>
+        <a class="sb-go" href="#/nhl/results">Full results ›</a></div>
+      <div class="sbday-tot">${T.length ? line(tally(T)) : '<div class="sb-v"><b class="mut">no picks yet today</b></div>'}</div>
+      ${parts.length ? `<details class="sbday-d"><summary>By bet ▾</summary>${parts.map(([lab, ps]) => `<div class="sbday-r"><span class="sb-m">${lab}</span>${line(tally(ps))}</div>`).join('')}</details>` : ''}</div>`;
+  }
   const rows = MK.map(([mk, lab]) => { const ps = H.filter(p => p.market === mk);
     if (!ps.length && mk !== 'ml' && mk !== 'prop') return '';
     return `<span class="sb-m">${lab}</span>${cell(tally(ps.filter(p => p.game_date === day)), true)}${cell(tally(ps.filter(p => wk.has(p.game_date))))}${cell(tally(ps))}`; }).join('');

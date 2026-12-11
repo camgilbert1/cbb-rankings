@@ -310,3 +310,9 @@ tr[id^="prop-"] { scroll-margin-top: 150px; }
 .today-rec .tr-d summary::-webkit-details-marker { display: none; }
 .today-rec .tr-r { display: flex; justify-content: space-between; gap: 10px; padding: 6px 12px; border-top: 1px dashed var(--line); font: 19px var(--vt); }
 .today-rec .tr-r > span:first-child { font: italic 800 15px var(--bc); text-transform: uppercase; color: var(--muted); }
+/* NHL Games scoreboard: today only, by-bet dropdown */
+.recbar.sbday .sbday-tot { padding: 8px 12px 2px; }
+.recbar.sbday .sbday-tot .sb-v b { font-size: 30px; }
+.recbar.sbday .sbday-d summary { cursor: pointer; padding: 4px 12px 8px; font: 600 12px Barlow; letter-spacing: .12em; text-transform: uppercase; color: var(--blue); list-style: none; }
+.recbar.sbday .sbday-d summary::-webkit-details-marker { display: none; }
+.recbar.sbday .sbday-r { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 6px 12px; border-top: 1px dashed var(--line); }
