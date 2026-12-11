@@ -1684,8 +1684,77 @@ function nhlScoreboard(kind) {
       <a class="sb-go" href="#/nhl/results">Full results ›</a></div>
     <div class="sb-g"><span></span><span class="sb-k">Today</span><span class="sb-k">Last 7</span><span class="sb-k">Season</span>${rows}</div></div>`;
 }
+
+/* NHL live grading (Dec 10 2026): ESPN's NHL scoreboard (+ box scores for props) grades today's beta picks and props
+   in the browser as games go final, like the CBB live record. Nothing is saved: the morning NHL run still writes the
+   official results. Regulation picks lose if the game went to OT / shootout; a prop player who didn't dress is void. */
+const NHL_ESPN_ABBR = { NJ: 'NJD', SJ: 'SJS', TB: 'TBL', LA: 'LAK', UTAH: 'UTA', MON: 'MTL', CLS: 'CBJ' };
+const NLIVE = { finals: {}, sog: {}, at: null, timer: null };
+async function fetchNhlLive() {
+  const day = S.nhl && nhlDay(); if (!day) return;
+  const sb = await fetch(`https://site.api.espn.com/apis/site/v2/sports/hockey/nhl/scoreboard?dates=${day.replace(/-/g, '')}`, { cache: 'no-store' }).then(r => r.json());
+  const P = (S.nhl.props || {}).history || [];
+  const want = new Set(P.filter(p => p.game_date === day && !p.result).map(p => p.away_abbrev + '@' + p.home_abbrev));
+  for (const ev of sb.events || []) {
+    if (!(ev.status && ev.status.type && ev.status.type.completed)) continue;
+    const t = {};
+    for (const x of ev.competitions[0].competitors) t[x.homeAway] = { ab: NHL_ESPN_ABBR[x.team.abbreviation] || x.team.abbreviation, score: +x.score };
+    const key = t.away.ab + '@' + t.home.ab, det = ev.status.type.shortDetail || '';
+    NLIVE.finals[key] = { home: t.home.score, away: t.away.score, reg: !/OT|SO/.test(det) };
+    if (want.has(key) && !NLIVE.sog[key]) {
+      const s = await fetch(`https://site.api.espn.com/apis/site/v2/sports/hockey/nhl/summary?event=${ev.id}`, { cache: 'no-store' }).then(r => r.json()).catch(() => null);
+      if (s && s.boxscore) {
+        const m = {};
+        for (const tp of s.boxscore.players || []) for (const grp of tp.statistics || []) {
+          const i = (grp.labels || []).indexOf('S');          // "S" = shots on goal (checked against the NHL box score)
+          if (i >= 0) for (const a of grp.athletes || []) m[a.athlete.displayName] = +a.stats[i];
+        }
+        NLIVE.sog[key] = m;
+      }
+    }
+  }
+  NLIVE.at = new Date();
+}
+const nhlWinU = price => price > 0 ? price / 100 : 100 / -price;
+function nhlGrade(p, f) {
+  if (!f) return null;
+  const hm = f.home - f.away, mine = p.side === 'home' ? hm : -hm;
+  if (p.market === 'ml') return mine > 0 ? 'W' : 'L';
+  if (p.market === 'reg') return f.reg && mine > 0 ? 'W' : 'L';
+  if (p.market === 'pl') return mine + p.line > 0 ? 'W' : 'L';
+  const tot = f.home + f.away;
+  return tot === p.line ? 'P' : (tot > p.line) === (p.side === 'over') ? 'W' : 'L';
+}
+function applyNhlLive() {
+  const day = nhlDay(), units = (p, r) => r === 'W' ? (p.units || 1) * nhlWinU(p.price) : r === 'L' ? -(p.units || 1) : 0;
+  const setR = (p, r) => { if (r && !p.result) { p.result = r; p.units_won = units(p, r); p.live = true; } };
+  for (const p of S.nhl.history || []) if (p.game_date === day) setR(p, nhlGrade(p, NLIVE.finals[p.away_abbrev + '@' + p.home_abbrev]));
+  for (const g of nhlToday()) for (const p of g.picks || []) setR(p, nhlGrade(p, NLIVE.finals[g.away.abbr + '@' + g.home.abbr]));
+  for (const p of ((S.nhl.props || {}).history || [])) {
+    if (p.game_date !== day || p.result) continue;
+    const key = p.away_abbrev + '@' + p.home_abbrev, m = NLIVE.sog[key];
+    if (!NLIVE.finals[key] || !m) continue;
+    const s = m[p.player];
+    if (s === undefined) { p.result = 'V'; p.units_won = 0; p.live = true; continue; }
+    p.sog = s; setR(p, (s > p.line) === (p.side === 'over') ? 'W' : 'L');
+  }
+}
+async function refreshNhlLive() {
+  try { await fetchNhlLive(); applyNhlLive(); } catch (e) { return; }
+  const h = location.hash || '#/', y = window.scrollY;
+  if (h === '#/' || h === '' || h.startsWith('#/nhl')) { route(); window.scrollTo(0, y); }
+  const day = nhlDay(), pend = [...(S.nhl.history || []), ...(((S.nhl.props || {}).history) || [])].some(p => p.game_date === day && !p.result);
+  if (!pend && NLIVE.timer) { clearInterval(NLIVE.timer); NLIVE.timer = null; }
+}
+function startNhlLive() {
+  if (!S.nhl) return;
+  const day = nhlDay(), pend = [...(S.nhl.history || []), ...(((S.nhl.props || {}).history) || [])].some(p => p.game_date === day && !p.result);
+  if (!pend) return;
+  refreshNhlLive();
+  NLIVE.timer = setInterval(() => { if (!document.hidden) refreshNhlLive(); }, LIVE_EVERY_MS);
+}
 /* ---------------- boot ---------------- */
-load().then(() => { setSportDots(); renderTicker(); route(); startLive(); }).catch(e => {
+load().then(() => { setSportDots(); renderTicker(); route(); startLive(); startNhlLive(); }).catch(e => {
   $app.innerHTML = `<div class="empty">Could not load the data files (${esc(e.message)}).<br>
     Run <code>python BuildSite.py</code>, then serve the folder: <code>python -m http.server -d site 8000</code>.</div>`;
 });
