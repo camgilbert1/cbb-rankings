@@ -404,10 +404,27 @@ def espn_sog(day):
                 o, u = (_american(x['odds']['american']['value']) for x in xs)
                 oo, uo = (_american(x['odds']['american'].get('open', x['odds']['american']['value'])) for x in xs)
                 m = ms.get((aref, line + 0.5))
+                checked = m is not None
                 if m is not None and abs(_imp(u) - _imp(m)) < abs(_imp(o) - _imp(m)):
                     o, u, oo, uo = u, o, uo, oo
+                elif m is None:
+                    # Dec 11 2026: no exact rung (saves ladders go by 2s): check the order against the two rungs around
+                    # the line instead (lower N+ more likely, higher N+ less likely).
+                    tgt = line + 0.5
+                    rs = {n: p for (ar, n), p in ms.items() if ar == aref and n is not None}
+                    lo = max((n for n in rs if n < tgt), default=None)
+                    hi = min((n for n in rs if n > tgt), default=None)
+                    if lo is not None and hi is not None:
+                        # expected over chance = straight line between the two rungs at the line; the price clearly
+                        # closer to it (by 2+ points) is the over
+                        w = (tgt - lo) / (hi - lo)
+                        exp_o = _imp(rs[lo]) + w * (_imp(rs[hi]) - _imp(rs[lo]))
+                        do, du = abs(_imp(o) - exp_o), abs(_imp(u) - exp_o)
+                        if du + 0.02 <= do:
+                            o, u, oo, uo = u, o, uo, oo
+                        checked = abs(do - du) >= 0.02
                 raw.append({'market': mk, 'kind': 'main', 'aref': aref, 'home_abbrev': t['home'], 'away_abbrev': t['away'], 'line': line,
-                            'over': o, 'under': u, 'over_open': oo, 'under_open': uo, 'checked': m is not None,
+                            'over': o, 'under': u, 'over_open': oo, 'under_open': uo, 'checked': checked,
                             'updated': xs[0].get('lastUpdated')})
             # milestone ladder (Dec 11 2026): "N+ shots / points" yes-only prices = an over N - 0.5 with no under side
             for (aref, n), price in ms.items():
@@ -569,6 +586,10 @@ def lock(j, now, first_drop=None, live=None):
         # like the moneyline / puck line (replaces "our side 60%+, any price", which locked 15-40 a night)
         side, e = r['_side'], r['_ev']
         if not e >= EV_MIN_BLEND:
+            continue
+        # over/under order not confirmed against the ladder: only lock when the two prices are close (a swap then
+        # can't create fake value). Dec 11 2026 review.
+        if r.get('kind', 'main') == 'main' and not r.get('checked', True) and abs(_imp(r['over']) - _imp(r['under'])) >= 0.03:
             continue
         have.add((r['game_id'], r['espn_id'], r['market']))
         price = int(r[side])
