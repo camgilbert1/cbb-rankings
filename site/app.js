@@ -1782,12 +1782,12 @@ async function fetchNhlLive() {
     if (want.has(key) && !NLIVE.box[key]) {
       const s = await fetch(`https://site.api.espn.com/apis/site/v2/sports/hockey/nhl/summary?event=${ev.id}`, { cache: 'no-store' }).then(r => r.json()).catch(() => null);
       if (s && s.boxscore) {
-        const m = {};
+        const m = { id: {}, nm: {} }, put = (x, v) => { m.id[String(x.athlete.id)] = v; m.nm[x.athlete.displayName] = v; };
         for (const tp of s.boxscore.players || []) for (const grp of tp.statistics || []) {
           const L = grp.labels || [], i = L.indexOf('S'), g = L.indexOf('G'), a = L.indexOf('A');   // "S" = shots on goal (checked against the NHL box score)
-          if (i >= 0) for (const x of grp.athletes || []) m[x.athlete.displayName] = { sog: +x.stats[i], pts: (+x.stats[g] || 0) + (+x.stats[a] || 0) };
-          const v = L.indexOf('SV');                           // goalies: saves
-          if (v >= 0) for (const x of grp.athletes || []) m[x.athlete.displayName] = { sv: +x.stats[v] };
+          if (i >= 0) for (const x of grp.athletes || []) put(x, { sog: +x.stats[i], pts: (+x.stats[g] || 0) + (+x.stats[a] || 0) });
+          const v = L.indexOf('SV');   // goalies: saves; ESPN lists them in order of appearance, so the first is the starter
+          if (v >= 0) (grp.athletes || []).forEach((x, k) => put(x, { sv: +x.stats[v], starter: k === 0 }));
         }
         NLIVE.box[key] = m;
       }
@@ -1814,8 +1814,8 @@ function applyNhlLive() {
     if (p.game_date !== day || p.result) continue;
     const key = p.away_abbrev + '@' + p.home_abbrev, m = NLIVE.box[key];
     if (!NLIVE.finals[key] || !m) continue;
-    const b = m[p.player];
-    if (b === undefined) { p.result = 'V'; p.units_won = 0; p.live = true; continue; }
+    const b = (has(p.espn_id) && m.id[String(p.espn_id)]) || m.nm[p.player];   // ESPN id first (same as Python's player match), then name
+    if (b === undefined || (p.market === 'sv' && !b.starter)) { p.result = 'V'; p.units_won = 0; p.live = true; continue; }   // didn't dress / didn't start
     const s = p.market === 'pts' ? b.pts : p.market === 'sv' ? b.sv : b.sog;
     if (s === undefined || Number.isNaN(s)) { p.result = 'V'; p.units_won = 0; p.live = true; continue; }
     p.stat = s; setR(p, (s > p.line) === (p.side === 'over') ? 'W' : 'L');

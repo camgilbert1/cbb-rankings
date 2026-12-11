@@ -128,7 +128,7 @@ def _props(market='sog'):
     slate = [{**{k: _clean(r.get(k)) for k in cols}, 'locked': locked.get((r['game_id'], r['espn_id'], float(r['line'])))} for _, r in sl.iterrows()]
     g = picks[picks['result'].isin(['W', 'L'])]
     hist = [{**{k: _clean(r.get(k)) for k in ('game_date', 'away_abbrev', 'home_abbrev', 'player', 'team', 'line', 'side', 'price', 'prob',
-                                              'exp', 'ev', 'units', 'locked_utc', 'stat', 'result', 'units_won', 'kind')}, 'market': market}
+                                              'exp', 'ev', 'units', 'locked_utc', 'stat', 'result', 'units_won', 'kind', 'espn_id')}, 'market': market}
             for _, r in picks.sort_values(['game_date', 'start_utc', 'locked_utc'], ascending=False).iterrows()]
     abbrs = set(sl['away_abbrev']) | set(sl['home_abbrev']) | set(picks['away_abbrev'].dropna()) | set(picks['home_abbrev'].dropna())
     return {'market': market, 'version': ver, 'ev_min': NHLProps.EV_MIN, 'prob_min': NHLProps.PROB_MIN, 'ev_min_blend': NHLProps.EV_MIN_BLEND, 'slate': slate, 'history': hist[:400],
