@@ -636,10 +636,16 @@ def grade():
             key, m = (df.at[i, 'game_id'], int(df.at[i, 'player_id'])), mk[i]
             here = key in stat[m].index
             if here:
-                x = int(stat[m].loc[key])
+                v = stat[m].loc[key]
+                v = v.iloc[0] if hasattr(v, 'iloc') else v
+                if v != v:              # missing box-score number: leave this row for a later run, don't stop grading
+                    continue
+                x = int(v)
                 df.at[i, 'stat'] = x
                 if m != 'sv':
-                    df.at[i, 'sog'], df.at[i, 'pts'] = int(sk['sog'].loc[key]), int(stat['pts'].loc[key])
+                    sg = sk['sog'].loc[key]
+                    sg = sg.iloc[0] if hasattr(sg, 'iloc') else sg
+                    df.at[i, 'sog'], df.at[i, 'pts'] = (int(sg) if sg == sg else np.nan), int(stat['pts'].loc[key] if not hasattr(stat['pts'].loc[key], 'iloc') else stat['pts'].loc[key].iloc[0])
             if path == PROPS_PICKS:
                 if not here:
                     df.at[i, 'result'], df.at[i, 'units_won'] = 'V', 0.0

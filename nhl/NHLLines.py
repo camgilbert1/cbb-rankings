@@ -24,6 +24,7 @@ PARSED = os.path.join(ROOT, 'nhl_parsed')
 SB = 'https://site.api.espn.com/apis/site/v2/sports/hockey/nhl/scoreboard?dates={d}'
 ODDS = 'https://sports.core.api.espn.com/v2/sports/hockey/leagues/nhl/events/{e}/competitions/{e}/odds'
 PAUSE = 0.6
+LIVE_PREFERRED = ['DraftKings', 'Draft Kings', 'ESPN BET', 'Caesars Sportsbook', 'consensus', 'FanDuel', 'BetMGM']   # tonight's picks (Dec 11 2026)
 PREFERRED = ['ESPN BET', 'DraftKings', 'Draft Kings', 'Caesars Sportsbook', 'consensus', 'FanDuel', 'BetMGM']
 # ESPN abbreviations that differ from the NHL API's
 ABBR = {'NJ': 'NJD', 'SJ': 'SJS', 'TB': 'TBL', 'LA': 'LAK', 'UTAH': 'UTA', 'WSH': 'WSH', 'MON': 'MTL', 'CLS': 'CBJ'}
@@ -83,12 +84,14 @@ def download():
             print(f'  {i}/{len(dates)} dates ({d}), {n} odds fetched, ~{(len(dates) - i) / rate / 60:.0f} min left', flush=True)
 
 
-def _pick(items):
-    """The pregame line to use: first preferred provider with a moneyline, skipping live odds."""
+def _pick(items, pref=None):
+    """The pregame line to use: first preferred provider with a moneyline, skipping live odds. pref: provider order
+    (default PREFERRED, used for the historical lines; live picks pass DraftKings first)."""
+    pref = pref or PREFERRED
     pre = [it for it in items if 'live' not in ((it.get('provider') or {}).get('name') or '').lower()]
     def rank(it):
         nm = (it.get('provider') or {}).get('name') or ''
-        return PREFERRED.index(nm) if nm in PREFERRED else len(PREFERRED)
+        return pref.index(nm) if nm in pref else len(pref)
     pre = [it for it in pre if (it.get('homeTeamOdds') or {}).get('moneyLine') is not None]
     return min(pre, key=rank) if pre else None
 

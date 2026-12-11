@@ -145,7 +145,7 @@ def espn_lines(day):
         c = ev['competitions'][0]
         t = {x['homeAway']: NL.ABBR.get(x['team']['abbreviation'], x['team']['abbreviation']) for x in c['competitors']}
         it = NL._pick((requests.get(NL.ODDS.format(e=ev['id']), headers={'User-Agent': 'hobby-nhl-model/0.1'},
-                                    timeout=30).json() or {}).get('items', []))
+                                    timeout=30).json() or {}).get('items', []), NL.LIVE_PREFERRED)
         if it:
             out[(t['home'], t['away'])] = {'ml_home': (it.get('homeTeamOdds') or {}).get('moneyLine'),
                                            'ml_away': (it.get('awayTeamOdds') or {}).get('moneyLine'),
@@ -312,7 +312,7 @@ def lock_picks(j, now, live=None):
                 'home_abbrev': r['home_abbrev'], 'locked_utc': now.isoformat(timespec='seconds'),
                 'away_goalie': r['away_goalie'], 'home_goalie': r['home_goalie'], 'goalies_confirmed': confirmed,
                 'result': None, 'units_won': None, 'model_version': MODEL_VERSION}
-        price = lambda v: v if v is not None and v == v else -110  # noqa: E731  (total prices default to -110)
+        price = lambda v: v if v is not None and v == v else None  # noqa: E731  (no made-up -110: missing price = no pick)
         ml = [o for o in (('away', r['away_abbrev'], r['ml_away'], 1 - r['p_blend_home'], r['ev_bl_away']),
                           ('home', r['home_abbrev'], r['ml_home'], r['p_blend_home'], r['ev_bl_home']))
               if o[2] is not None and o[2] == o[2] and float(o[2]) >= ML_MAX_FAV]
@@ -526,8 +526,18 @@ def predict(day=None, update=None, save=False):
             return None
         return fav if (r['ev_home'] if fav == 'home' else r['ev_away']) > 0 else None
     j['reg_watch'] = [_watch(r) for _, r in j.iterrows()]
-    j['ev_over'] = [ev(p, m if m is not None else -110) for p, m in zip(j['p_over'], j['over_odds'])]
-    j['ev_under'] = [ev(p, m if m is not None else -110) for p, m in zip(j['p_under'], j['under_odds'])]
+    # totals value (Dec 11 2026 review): a missing price is no value (was a made-up -110); on a whole-number line a
+    # push refunds the stake, so the over / under chances (fit without pushes) are scaled by 1 - P(exact total)
+    from scipy.stats import poisson
+    ln = pd.to_numeric(j['total'], errors='coerce')
+    j['p_push'] = np.where((ln % 1 == 0), poisson.pmf(ln.fillna(0), j['exp_total']), 0.0)
+    def _ev_tot(p, m, pp):
+        if m is None or m != m or p != p:
+            return np.nan
+        b = float(m) / 100 if float(m) > 0 else 100 / -float(m)
+        return p * (1 - pp) * b - (1 - p) * (1 - pp)
+    j['ev_over'] = [_ev_tot(p, m, pp) for p, m, pp in zip(j['p_over'], j['over_odds'], j['p_push'])]
+    j['ev_under'] = [_ev_tot(p, m, pp) for p, m, pp in zip(j['p_under'], j['under_odds'], j['p_push'])]
     os.makedirs(OUT, exist_ok=True)
     j.reset_index().to_parquet(os.path.join(OUT, f'{day}.parquet'), index=False)
     print(f'\nNHL {day}: {len(j)} games. Model line = our fair odds (no cut); EV = expected units per 1u bet at the Vegas price')
