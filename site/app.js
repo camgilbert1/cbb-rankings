@@ -243,6 +243,7 @@ async function refreshLive() {
     const [id, mk] = el.dataset.live.split('|'), g = today.get(id);
     if (g) el.outerHTML = pickChip(g, mk);
   });
+  if (document.getElementById('psec') && S.ui.picksAt) injectPicks(...S.ui.picksAt);   // Picks rows show live W / L too
   const left = Object.values({ ...todayTally('picks'), ...todayTally('h1') }).some(s => s.pend);
   if (!left && !LIVE.err && LIVE.timer) { clearInterval(LIVE.timer); LIVE.timer = null; }   // everything graded
 }
@@ -1468,7 +1469,7 @@ const nhlDay = () => nhlDates()[0];
 const cbbToday = () => S.games.filter(g => g.date === S.meta.today);
 const sideOf = (g, s) => g[s] || {};
 function cbbPlays(mk, day = S.meta.today) {
-  return S.games.filter(g => g.date === day).map(g => {
+  return S.games.filter(g => g.date === day).map(liveGame).map(g => {   // liveGame: today's live scores grade picks as games finish
     const go = { hash: mk === 'h1' ? '#/cbb/h1' : '#/cbb/picks', id: cardId(g) };
     const game = `${shortName(g.away)} @ ${shortName(g.home)}`, time = etTime(g.time).replace(' ET', '');
     if (mk === 'h1') {
@@ -1522,6 +1523,7 @@ function picksGroups(sport, sub) {
   return G;
 }
 function injectPicks(sport, sub) {
+  S.ui.picksAt = [sport, sub];
   const old = document.getElementById('psec'); if (old) old.remove();
   const G = picksGroups(sport, sub);
   if (!G.length) return;
