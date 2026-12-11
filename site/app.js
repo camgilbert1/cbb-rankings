@@ -237,11 +237,19 @@ const pickChip = (g, mk) => { const r = mk === 'h1' ? (h1Pick(liveGame(g)) || {}
   return `<span class="pick-res" data-live="${cardId(g)}|${mk}">${r ? resChip(r) : ''}</span>`; };
 /* Final-score bar on top of each game card (Dec 11 2026, user): the final next to our projection. CBB from stored
    results or ESPN live finals; NHL from the live grading scoreboard (NLIVE). */
-function finalBar(awayName, homeName, f, tag = 'Final') {
+function finalBar(awayName, homeName, f, tag = 'Final', proj = null, dp = 1) {
   if (!f || !has(f.home) || !has(f.away)) return '';
-  return `<div class="fsb"><span class="fsb-k">${esc(tag)}</span><span class="fsb-s num"><span class="${f.away > f.home ? 'w' : ''}">${esc(awayName)} <b>${f.away}</b></span><i>–</i><span class="${f.home > f.away ? 'w' : ''}"><b>${f.home}</b> ${esc(homeName)}</span></span></div>`;
+  const side = (nm, sc, won, cls) => `<div class="fsb-t ${cls}${won ? ' w' : ''}"><span class="fsb-n">${esc(nm)}</span><b class="num">${sc}</b></div>`;
+  const pj = proj && has(proj.away) && has(proj.home)
+    ? `<span class="fsb-p num">proj ${fmt(proj.away, dp)} – ${fmt(proj.home, dp)}</span><span class="fsb-p num">total ${f.away + f.home} · proj ${fmt(proj.away + proj.home, dp)}</span>` : '';
+  return `<div class="fsb">${side(awayName, f.away, f.away > f.home, 'a')}<div class="fsb-m"><span class="fsb-k">${esc(tag)}</span>${pj}</div>${side(homeName, f.home, f.home > f.away, 'h')}</div>`;
 }
-const cbbFinalBar = g => { const x = liveGame(g); return finalBar(shortName(x.away), shortName(x.home), x.final); };
+// CBB card bar: full game (Games page) or first half (1H page), with our projection under the label
+function cbbFinalBar(g, half = false) {
+  const x = liveGame(g), v3 = x[OFFICIAL] || {};
+  return half ? finalBar(shortName(x.away), shortName(x.home), x.h1_final, '1st half', { away: v3.h1_away, home: v3.h1_home })
+              : finalBar(shortName(x.away), shortName(x.home), x.final, 'Final', { away: v3.away, home: v3.home });
+}
 const cbbUnfinished = () => S.games.some(g => g.date === S.meta.today && !liveGame(g).final);
 async function refreshLive() {
   await fetchLive();
@@ -252,7 +260,7 @@ async function refreshLive() {
     if (g) el.outerHTML = pickChip(g, mk);
   });
   if (document.getElementById('psec') && S.ui.picksAt) injectPicks(...S.ui.picksAt);   // Picks rows show live W / L too
-  document.querySelectorAll('[data-fs]').forEach(el => { const g = today.get(el.dataset.fs); if (g) el.innerHTML = cbbFinalBar(g); });
+  document.querySelectorAll('[data-fs]').forEach(el => { const [id, half] = el.dataset.fs.split('|'), g = today.get(id); if (g) el.innerHTML = cbbFinalBar(g, half === 'h1'); });
   const left = Object.values({ ...todayTally('picks'), ...todayTally('h1') }).some(s => s.pend) || cbbUnfinished();
   if (!left && !LIVE.err && LIVE.timer) { clearInterval(LIVE.timer); LIVE.timer = null; }   // everything graded
 }
@@ -505,7 +513,7 @@ function nhlCard(g) {
     : watch.length ? `<div class="n2-chips-h">Watching · ${conf ? 'locks next run if it holds' : 'locks when both goalies are confirmed'}</div>` : '';
   return `<div class="card nhl-card n2 ${locked ? 'picked' : watch.length ? 'watching' : ''}" id="nhl-${g.id}" style="--ca:${esc(ca)};--ch:${esc(ch)}">
     <div class="card-top"><span>${esc(etTime(g.time))}</span>${status}</div>
-    ${(f => finalBar(a.abbr, h.abbr, f, f && !f.reg ? 'Final/OT' : 'Final'))(NLIVE.finals[a.abbr + '@' + h.abbr])}
+    ${(f => finalBar(a.abbr, h.abbr, f, f && !f.reg ? 'Final/OT' : 'Final', { away: a.pred, home: h.pred }))(NLIVE.finals[a.abbr + '@' + h.abbr])}
     <div class="n2-hero">${n2Team(a)}
       <div class="n2-score"><div class="mut small">Projected score</div>
         <div class="n2-big num"><span class="${pA > pH ? 'lead' : ''}">${fmt(a.pred)}</span><i>–</i><span class="${pH >= pA ? 'lead' : ''}">${fmt(h.pred)}</span></div>
@@ -925,6 +933,7 @@ function h1Card(g, showDate = false) {
       <div class="blendbar">v3 ${esc(shortName(v3.margin >= 0 ? g.home : g.away))} by <b class="num">${fmt(Math.abs(v3.margin))}</b> · total <b class="num">${fmt(v3.home + v3.away)}</b>
         ${has(g.spread) ? ` · market ${esc(shortName(g.home))} ${fmtLine(g.spread)}` : ''}${has(g.total_line) ? ` · O/U ${fmt(g.total_line)}` : ''}</div></details>` : '';
   return `<div class="card${p ? ' h1-edge' : ''}" id="${cardId(g)}"><div class="card-top">${cardTop(g, showDate)}</div>
+    <div data-fs="${cardId(g)}|h1">${cbbFinalBar(g, true)}</div>
     ${gcTeams(g, 'Projected 1H score', ok ? v3.h1_away : null, ok ? v3.h1_home : null)}
     ${body}${outTag(g)}${banner}${full}</div>`;
 }
