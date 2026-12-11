@@ -524,7 +524,7 @@ def _attach_saves(j, lam):
         return j
 
 
-def run(day, up, out_players, now=None, lam=None):
+def run(day, up, out_players, now=None, lam=None, live=None):
     now = now or datetime.now(timezone.utc)
     j = slate(day, up, out_players, lam)
     if j.empty:
@@ -541,10 +541,12 @@ def run(day, up, out_players, now=None, lam=None):
     lg = lg[~lg['game_id'].isin(cur)] if len(lg) else lg
     pd.concat([lg, j], ignore_index=True).to_parquet(PROPS_LOG, index=False)
     first = pd.to_datetime(pd.concat([keep, j], ignore_index=True)['start_utc'], utc=True).min()   # day's first puck drop
-    lock(j, now, first)
+    lock(j, now, first, live)
 
 
-def lock(j, now, first_drop=None):
+def lock(j, now, first_drop=None, live=None):
+    """live: game ids the NHL still lists as pre-game at lock time (NHLPredict.pregame_ids); games no longer in it
+    are skipped. Without it, the listed start time is the cutoff."""
     # Dec 11 2026 (user): plays lock from the first run within LOCK_HOURS of the day's first puck drop (same window as
     # regulation prices), so late scratches / line changes are known. Projections still show on the site before that.
     if LOCK_HOURS is not None and first_drop is not None and pd.Timestamp(now) < first_drop - pd.Timedelta(hours=LOCK_HOURS):
@@ -560,7 +562,8 @@ def lock(j, now, first_drop=None):
     j = j.assign(_side=np.where(j['ev_bl_under'].fillna(-9) > j['ev_bl_over'].fillna(-9), 'under', 'over'))
     j = j.assign(_ev=np.where(j['_side'] == 'over', j['ev_bl_over'], j['ev_bl_under'])).sort_values('_ev', ascending=False)
     for _, r in j.iterrows():
-        if r['exp'] != r['exp'] or (r['game_id'], r['espn_id'], r['market']) in have or pd.Timestamp(r['start_utc']) <= pd.Timestamp(now):
+        started = (r['game_id'] not in live) if live is not None else pd.Timestamp(r['start_utc']) <= pd.Timestamp(now)
+        if r['exp'] != r['exp'] or (r['game_id'], r['espn_id'], r['market']) in have or started:
             continue
         # Dec 11 2026 (user): the side whose value on the 50/50 blend (ours x DraftKings no-vig) is EV_MIN_BLEND+,
         # like the moneyline / puck line (replaces "our side 60%+, any price", which locked 15-40 a night)

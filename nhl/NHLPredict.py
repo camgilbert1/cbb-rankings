@@ -270,7 +270,18 @@ def _favorite(r):
     return 'home' if float(mh) < float(ma) else 'away'
 
 
-def lock_picks(j, now):
+def pregame_ids(day):
+    """Game ids the NHL still lists as not started (FUT / PRE) right now; None if the check fails (then nothing
+    extra is blocked: j already holds only games that were pre-game when this run started)."""
+    try:
+        sch = requests.get(f'{NP.API}/schedule/{day}', headers={'User-Agent': 'hobby-nhl-model/0.1'}, timeout=30).json()
+        return {g['id'] for d in sch.get('gameWeek', []) if d['date'] == day for g in d['games'] if g.get('gameState') in ('FUT', 'PRE')}
+    except Exception as e:
+        print(f'::warning::pre-game check failed ({type(e).__name__}: {e})')
+        return None
+
+
+def lock_picks(j, now, live=None):
     """Beta picks lock at any run once both starting goalies are Confirmed (or, at the game's last run before puck
     drop, with ESPN's Expected goalies; goalies_confirmed records which): each market (moneyline, total) locks the
     first time its best side shows EV_MIN value or more, and never changes after that. Markets without value are
@@ -284,6 +295,10 @@ def lock_picks(j, now):
         done = set()
     new = []
     for gid, r in j.iterrows():
+        # never lock a game that has gone live: its state is re-read from the NHL right before locking (dynamic; the
+        # listed start time isn't puck drop, which usually comes 7-10 minutes later)
+        if live is not None and gid not in live:
+            continue
         confirmed = r['away_goalie_status'] == 'Confirmed' and r['home_goalie_status'] == 'Confirmed'
         if REQUIRE_CONFIRMED and not confirmed and not final_run(r['start_utc'], now):
             continue
@@ -522,10 +537,11 @@ def predict(day=None, update=None, save=False):
               f'{r.home_goalie} [{r.home_goalie_status}, {r.home_goalie_rating:+.3f}]')
     if save:
         save_predictions(j, now)
-        lock_picks(j, now)
+        live = pregame_ids(day)                           # games still pre-game right now (re-checked at lock time)
+        lock_picks(j, now, live)
         try:
             lam = pd.concat([OOS_LAM[~OOS_LAM.index.isin(j.index)], j[['lam', 'lam_a']]])
-            NPR.run(day, up, out_ids, now, lam)               # shots + points props: lines, projections, beta plays
+            NPR.run(day, up, out_ids, now, lam, pregame_ids(day))               # shots + points props: lines, projections, beta plays
         except Exception as e:                                # never blocks predictions
             print(f'::warning::props failed: {type(e).__name__}: {e}')
     return j
