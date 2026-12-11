@@ -235,6 +235,14 @@ function recBar(kind) {
 // W / L / PUSH chip on a game card's official pick box (live for today; blank until graded)
 const pickChip = (g, mk) => { const r = mk === 'h1' ? (h1Pick(liveGame(g)) || {}).result : betResult(liveGame(g), OFFICIAL, mk);
   return `<span class="pick-res" data-live="${cardId(g)}|${mk}">${r ? resChip(r) : ''}</span>`; };
+/* Final-score bar on top of each game card (Dec 11 2026, user): the final next to our projection. CBB from stored
+   results or ESPN live finals; NHL from the live grading scoreboard (NLIVE). */
+function finalBar(awayName, homeName, f, tag = 'Final') {
+  if (!f || !has(f.home) || !has(f.away)) return '';
+  return `<div class="fsb"><span class="fsb-k">${esc(tag)}</span><span class="fsb-s num"><span class="${f.away > f.home ? 'w' : ''}">${esc(awayName)} <b>${f.away}</b></span><i>–</i><span class="${f.home > f.away ? 'w' : ''}"><b>${f.home}</b> ${esc(homeName)}</span></span></div>`;
+}
+const cbbFinalBar = g => { const x = liveGame(g); return finalBar(shortName(x.away), shortName(x.home), x.final); };
+const cbbUnfinished = () => S.games.some(g => g.date === S.meta.today && !liveGame(g).final);
 async function refreshLive() {
   await fetchLive();
   for (const kind of ['picks', 'h1']) { const el = document.getElementById('live-' + kind); if (el) el.outerHTML = recBar(kind); }
@@ -244,12 +252,13 @@ async function refreshLive() {
     if (g) el.outerHTML = pickChip(g, mk);
   });
   if (document.getElementById('psec') && S.ui.picksAt) injectPicks(...S.ui.picksAt);   // Picks rows show live W / L too
-  const left = Object.values({ ...todayTally('picks'), ...todayTally('h1') }).some(s => s.pend);
+  document.querySelectorAll('[data-fs]').forEach(el => { const g = today.get(el.dataset.fs); if (g) el.innerHTML = cbbFinalBar(g); });
+  const left = Object.values({ ...todayTally('picks'), ...todayTally('h1') }).some(s => s.pend) || cbbUnfinished();
   if (!left && !LIVE.err && LIVE.timer) { clearInterval(LIVE.timer); LIVE.timer = null; }   // everything graded
 }
 function startLive() {
-  const any = Object.values({ ...todayTally('picks'), ...todayTally('h1') }).some(s => s.pend);
-  if (!any) return;                                   // nothing left to grade today
+  const any = Object.values({ ...todayTally('picks'), ...todayTally('h1') }).some(s => s.pend) || cbbUnfinished();
+  if (!any) return;                                   // nothing left to grade or score today
   refreshLive();
   LIVE.timer = setInterval(() => { if (!document.hidden) refreshLive(); }, LIVE_EVERY_MS);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && LIVE.timer) refreshLive(); });
@@ -496,6 +505,7 @@ function nhlCard(g) {
     : watch.length ? `<div class="n2-chips-h">Watching · ${conf ? 'locks next run if it holds' : 'locks when both goalies are confirmed'}</div>` : '';
   return `<div class="card nhl-card n2 ${locked ? 'picked' : watch.length ? 'watching' : ''}" id="nhl-${g.id}" style="--ca:${esc(ca)};--ch:${esc(ch)}">
     <div class="card-top"><span>${esc(etTime(g.time))}</span>${status}</div>
+    ${(f => finalBar(a.abbr, h.abbr, f, f && !f.reg ? 'Final/OT' : 'Final'))(NLIVE.finals[a.abbr + '@' + h.abbr])}
     <div class="n2-hero">${n2Team(a)}
       <div class="n2-score"><div class="mut small">Projected score</div>
         <div class="n2-big num"><span class="${pA > pH ? 'lead' : ''}">${fmt(a.pred)}</span><i>–</i><span class="${pH >= pA ? 'lead' : ''}">${fmt(h.pred)}</span></div>
@@ -797,6 +807,7 @@ function gameCard(g, showDate = false) {
         <div class="bar"><span style="width:${share}%"></span></div>${totals}</div></details>`;
   }
   return `<div class="card${bet || ouBet ? ' official' : ''}" id="${cardId(g)}"><div class="card-top">${cardTop(g, showDate)}</div>
+    <div data-fs="${cardId(g)}">${cbbFinalBar(g)}</div>
     ${gcTeams(g, 'Projected score', hasPred ? v3.away : null, hasPred ? v3.home : null, bet ? bet.side === 'home' : null)}
     ${body}${outTag(g)}${banner}${breakdown}</div>`;
 }
@@ -1747,6 +1758,7 @@ function nhlScoreboard(kind) {
    official results. Regulation picks lose if the game went to OT / shootout; a prop player who didn't dress is void. */
 const NHL_ESPN_ABBR = { NJ: 'NJD', SJ: 'SJS', TB: 'TBL', LA: 'LAK', UTAH: 'UTA', MON: 'MTL', CLS: 'CBJ' };
 const NLIVE = { finals: {}, box: {}, at: null, timer: null };   // box: game -> player -> { sog, pts }
+const nhlUnfinished = () => nhlToday().some(g => !NLIVE.finals[g.away.abbr + '@' + g.home.abbr]);   // final-score bars
 const allPropHist = () => ['props', 'props_pts', 'props_sv'].flatMap(k => (S.nhl[k] || {}).history || []);
 async function fetchNhlLive() {
   const day = S.nhl && nhlDay(); if (!day) return;
@@ -1805,12 +1817,12 @@ async function refreshNhlLive() {
   try { await fetchNhlLive(); applyNhlLive(); } catch (e) { return; }
   const h = location.hash || '#/', y = window.scrollY;
   if (h === '#/' || h === '' || h.startsWith('#/nhl')) { route(); window.scrollTo(0, y); }
-  const day = nhlDay(), pend = [...(S.nhl.history || []), ...allPropHist()].some(p => p.game_date === day && !p.result);
+  const day = nhlDay(), pend = [...(S.nhl.history || []), ...allPropHist()].some(p => p.game_date === day && !p.result) || nhlUnfinished();
   if (!pend && NLIVE.timer) { clearInterval(NLIVE.timer); NLIVE.timer = null; }
 }
 function startNhlLive() {
   if (!S.nhl) return;
-  const day = nhlDay(), pend = [...(S.nhl.history || []), ...allPropHist()].some(p => p.game_date === day && !p.result);
+  const day = nhlDay(), pend = [...(S.nhl.history || []), ...allPropHist()].some(p => p.game_date === day && !p.result) || nhlUnfinished();
   if (!pend) return;
   refreshNhlLive();
   NLIVE.timer = setInterval(() => { if (!document.hidden) refreshNhlLive(); }, LIVE_EVERY_MS);

@@ -323,3 +323,11 @@ tr[id^="prop-"] { scroll-margin-top: 150px; }
 .pp-mkt .pp-mt.on { background: var(--violet); color: #0b0d24; }
 .pp-mkt.pp-grp { margin-bottom: 8px; }
 .pp-mkt.pp-grp .pp-mt { font-size: 15px; padding: 10px 26px; }
+/* Final-score bar on game cards (Dec 11 2026) */
+.fsb { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 10px 12px 2px; padding: 10px 14px; background: #05061a; border: 2px solid var(--line-2); box-shadow: 3px 3px 0 #000; }
+.fsb-k { font: 700 13px Barlow; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+.fsb-s { display: flex; align-items: baseline; gap: 10px; font: 600 15px Barlow; color: var(--muted); }
+.fsb-s b { font: 30px var(--vt); color: var(--text); }
+.fsb-s .w { color: var(--text); }
+.fsb-s .w b { color: var(--violet); }
+.fsb-s i { font-style: normal; color: var(--dim); }
