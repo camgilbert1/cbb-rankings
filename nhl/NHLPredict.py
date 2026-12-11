@@ -205,6 +205,7 @@ EV_MIN_ML = 0.03           # moneyline: 3%+ on the market blend below (was 6% on
 BLEND_W = 0.5
 OOS_LAM = pd.DataFrame(columns=['lam', 'lam_a'])   # set by fit_models
 EV_MIN_TOT = 0.06          # totals need 6%+ (Dec 10 2026, 3 seasons: 3% +2.3% ROI, 6% +8.7%; a market blend did not help totals)
+SIDE_MARKETS = ('ml', 'pl', 'reg')   # one of these per game (Dec 11 2026)
 ML_MAX_FAV = -140          # no moneyline pick on a favorite priced worse than -140 (user's limit, Dec 9 2026)
 UNITS = 1.0
 REQUIRE_CONFIRMED = True   # both starting goalies must be Confirmed (except at the game's last run, see final_run)
@@ -227,7 +228,7 @@ KEEP = ['game_date', 'game_id', 'start_utc', 'away_abbrev', 'home_abbrev', 'pred
         'away_goalie_rating', 'home_goalie', 'home_goalie_status', 'home_goalie_rating', 'away_b2b', 'home_b2b',
         'away_lineup', 'home_lineup', 'model', 'run_utc',
         'pl_home', 'pl_odds_home', 'pl_odds_away', 'p_pl_home', 'ev_pl_home', 'ev_pl_away',
-        'p_pl_home_raw', 'mkt_pl_home', 'p_reg_home', 'p_reg_draw', 'p_reg_away', 'reg_book', 'reg_home', 'reg_draw', 'reg_away', 'ev_reg_home', 'ev_reg_away',
+        'p_pl_home_raw', 'mkt_pl_home', 'p_reg_home', 'p_reg_draw', 'p_reg_away', 'p_reg_home_bl', 'p_reg_away_bl', 'reg_book', 'reg_home', 'reg_draw', 'reg_away', 'ev_reg_home', 'ev_reg_away',
         'reg_watch']
 
 
@@ -301,17 +302,30 @@ def lock_picks(j, now):
         fav = _favorite(r)
         if fav and r.get('reg_home') == r.get('reg_home') and r.get('reg_home') is not None:
             # regulation picks only on the moneyline favorite (a better price than laying a big moneyline)
-            reg = [o for o in (('home', f"{r['home_abbrev']} Reg ML", r['reg_home'], r['p_reg_home'], r['ev_reg_home']),
-                               ('away', f"{r['away_abbrev']} Reg ML", r['reg_away'], r['p_reg_away'], r['ev_reg_away'])) if o[0] == fav]
+            reg = [o for o in (('home', f"{r['home_abbrev']} Reg ML", r['reg_home'], r.get('p_reg_home_bl', r['p_reg_home']), r['ev_reg_home']),
+                               ('away', f"{r['away_abbrev']} Reg ML", r['reg_away'], r.get('p_reg_away_bl', r['p_reg_away']), r['ev_reg_away'])) if o[0] == fav]
         tot = [('over', f'Over {r["total"]}', price(r['over_odds']), r['p_over'], r['ev_over']),
                ('under', f'Under {r["total"]}', price(r['under_odds']), r['p_under'], r['ev_under'])]
+        # Dec 11 2026 (user): ONE side bet per game across moneyline / puck line / regulation (they're the same bet on
+        # a team: LAK ML + LAK -1.5 + LAK Reg all locked together). The best Kelly score wins; once any of the
+        # three is locked for the game, the others stay off. Totals are a separate bet.
+        best = {}
         for market, opts in (('ml', ml), ('total', tot), ('pl', pl), ('reg', reg)):
+            opts = [o for o in opts if o[4] == o[4] and o[2] is not None and o[2] == o[2]]
+            if opts:
+                o = max(opts, key=lambda o: o[4])
+                if o[4] >= {'pl': EV_MIN_PL, 'ml': EV_MIN_ML, 'total': EV_MIN_TOT}.get(market, EV_MIN):
+                    best[market] = o
+        side_done = any((gid, m) in done for m in SIDE_MARKETS)
+        sides = [m for m in SIDE_MARKETS if m in best]
+        # pick by Kelly score = value / net payout (user, Dec 11 2026): weighs value AND how likely it is, so a long shot
+        # needs much more value to beat a likely moneyline (LAK: ML 7.9 vs -1.5 4.8 vs Reg 4.6 -> ML)
+        kelly = lambda m: best[m][4] / ((float(best[m][2]) / 100) if float(best[m][2]) > 0 else (100 / -float(best[m][2])))  # noqa: E731
+        keep = [] if side_done or not sides else [max(sides, key=kelly)]
+        for market in [m for m in ('ml', 'total', 'pl', 'reg') if m in best and (m == 'total' or m in keep)]:
             if (gid, market) in done:
                 continue
-            opts = [o for o in opts if o[4] == o[4] and o[2] is not None and o[2] == o[2]]
-            if not opts:
-                continue
-            side, label, pr, prob, value = max(opts, key=lambda o: o[4])
+            side, label, pr, prob, value = best[market]
             bar = {'pl': EV_MIN_PL, 'ml': EV_MIN_ML, 'total': EV_MIN_TOT}.get(market, EV_MIN)
             if value >= bar:
                 til = good_til(float(prob), bar) if market in ('ml', 'pl', 'reg') else None
@@ -462,8 +476,18 @@ def predict(day=None, update=None, save=False):
         j[c] = j.index.map(ro[c]) if c in ro and len(ro) else np.nan
     for c in ('reg_home', 'reg_draw', 'reg_away'):
         j[c] = pd.to_numeric(j[c], errors='coerce')
-    j['ev_reg_home'] = [ev(p, m) for p, m in zip(j['p_reg_home'], j['reg_home'])]
-    j['ev_reg_away'] = [ev(p, m) for p, m in zip(j['p_reg_away'], j['reg_away'])]
+    # Dec 11 2026 (user): regulation on the same 50/50 market blend as ML / puck line (our 3-way chance x DraftKings'
+    # no-vig 3-way), so the one-bet-per-game rule compares like with like. p_reg_* stay our own (site's 60-min line).
+    def _nv3(h, d, a):
+        if not all(x == x and x is not None for x in (h, d, a)):
+            return (np.nan, np.nan)
+        i = [(-m / (-m + 100) if m < 0 else 100 / (m + 100)) for m in (float(h), float(d), float(a))]
+        return (i[0] / sum(i), i[2] / sum(i))
+    mk3 = [_nv3(h, d, a) for h, d, a in zip(j['reg_home'], j['reg_draw'], j['reg_away'])]
+    j['p_reg_home_bl'] = BLEND_W * j['p_reg_home'] + (1 - BLEND_W) * pd.Series([x[0] for x in mk3], index=j.index)
+    j['p_reg_away_bl'] = BLEND_W * j['p_reg_away'] + (1 - BLEND_W) * pd.Series([x[1] for x in mk3], index=j.index)
+    j['ev_reg_home'] = [ev(p, m) for p, m in zip(j['p_reg_home_bl'], j['reg_home'])]
+    j['ev_reg_away'] = [ev(p, m) for p, m in zip(j['p_reg_away_bl'], j['reg_away'])]
     j['model_ml_home'] = j['p_home'].map(american)
     j['model_ml_away'] = (1 - j['p_home']).map(american)
     j['ev_home'] = [ev(p, m) for p, m in zip(j['p_home'], j['ml_home'])]
