@@ -1528,20 +1528,21 @@ const pctS = p => Math.round(p * 100) + '%';
 const nhlDay = () => nhlDates()[0];
 const cbbToday = () => S.games.filter(g => g.date === S.meta.today);
 const sideOf = (g, s) => g[s] || {};
+const byStart = (x, y) => (x.start || '').localeCompare(y.start || '') || y.w - x.w;   // picks lists: start time, then best value
 function cbbPlays(mk, day = S.meta.today) {
   return S.games.filter(g => g.date === day).map(liveGame).map(g => {   // liveGame: today's live scores grade picks as games finish
     const go = { hash: mk === 'h1' ? '#/cbb/h1' : '#/cbb/picks', id: cardId(g) };
     const game = `${shortName(g.away)} @ ${shortName(g.home)}`, time = etTime(g.time).replace(' ET', '');
     if (mk === 'h1') {
       const p = h1Pick(g); if (!p) return null;
-      return { go, logo: g.home.logo, pick: `${p.over ? 'Over' : 'Under'} ${fmt(p.line)} · 1H`, price: -110, game, time, showGame: true,
+      return { start: g.time, go, logo: g.home.logo, pick: `${p.over ? 'Over' : 'Under'} ${fmt(p.line)} · 1H`, price: -110, game, time, showGame: true,
         note: `${p.src} line · ${fmt(p.edge)} pts`, edge: pctS(p.prob), small: 'model', status: p.result || 'pick', w: p.prob };
     }
     const b = betOf(g, OFFICIAL, mk); if (!b) return null;
     const r = betResult(g, OFFICIAL, mk), t = mk === 'ats' ? sideOf(g, b.side) : g.home;
-    return { go, logo: t.logo, pick: b.label.replace(t.name || '§', shortName(t)), price: -110, game, time,
+    return { start: g.time, go, logo: t.logo, pick: b.label.replace(t.name || '§', shortName(t)), price: -110, game, time,
       note: `edge ${fmt(b.edge)}${mk === 'ou' ? ' pts' : ''}`, edge: pctS(b.prob), small: mk === 'ats' ? 'to cover' : 'model', status: r || 'pick', w: b.prob };
-  }).filter(Boolean).sort((x, y) => y.w - x.w);
+  }).filter(Boolean).sort(byStart);
 }
 function nhlPlaysLocked(day = nhlDay()) {
   if (!S.nhl) return [];
@@ -1549,20 +1550,22 @@ function nhlPlaysLocked(day = nhlDay()) {
     const t = p.side === 'home' ? g.home : p.side === 'away' ? g.away : g.home;
     return { start: g.time, go: { hash: '#/nhl', id: `nhl-${g.id}` }, logo: t.logo, color: NHL_COLORS[t.abbr], pick: p.label, price: p.price, game: `${g.away.abbr} @ ${g.home.abbr}`,
       time: nhlTime(g.time).replace(' ET', ''), note: (NHL_MKT[p.market] || p.market).toLowerCase(), edge: sgn(p.ev * 100) + '%', small: 'value', status: p.result || 'locked', w: p.ev };
-  })).sort((x, y) => y.w - x.w);
+  })).sort(byStart);
 }
-function propPlays() {   // shots and points props locked today, one list, best % first
+function propPlays() {   // shots, points and saves props locked today, one list by start time; Top = the 5 best values
   const day = nhlDay(), out = [];
+  const gm = (S.nhl ? S.nhl.games : []).filter(g => g.date === day), gt = p => (gm.find(g => g.away.abbr === p.away_abbrev && g.home.abbr === p.home_abbrev) || {}).time;
   for (const mk of ['sog', 'pts', 'sv']) {
     const P = nhlProps(mk); if (!P) continue;
     const gid = {};
     (P.slate || []).forEach(r => { gid[r.player + '|' + r.team] = r.game_id; });
     (P.history || []).filter(p => p.game_date === day).forEach(p => out.push({
-      go: { hash: '#/nhl/props', mkt: mk, id: propId(mk, gid[p.player + '|' + p.team], p.player, p) }, logo: (P.logos || {})[p.team], color: NHL_COLORS[p.team],
-      pick: `${p.player} ${propBet(p, p.side, mk)}`, price: p.price, game: `${p.away_abbrev} @ ${p.home_abbrev}`, time: '',
+      start: gt(p), go: { hash: '#/nhl/props', mkt: mk, id: propId(mk, gid[p.player + '|' + p.team], p.player, p) }, logo: (P.logos || {})[p.team], color: NHL_COLORS[p.team],
+      pick: `${p.player} ${propBet(p, p.side, mk)}`, price: p.price, game: `${p.away_abbrev} @ ${p.home_abbrev}`, time: gt(p) ? nhlTime(gt(p)).replace(' ET', '') : '',
       note: `${PROP_MK[mk].note} · proj ${fmt(p.exp ?? p.exp_sog)}`, edge: sgn(p.ev * 100) + '%', small: 'value', status: p.result === 'V' ? 'P' : p.result || 'locked', w: p.ev }));
   }
-  return out.sort((x, y) => y.w - x.w).map((p, i) => ({ ...p, top: i < 5 }));   // best first; most people play the top 3-5
+  const top = new Set(out.slice().sort((x, y) => y.w - x.w).slice(0, 5));   // most people play the top 3-5
+  return out.map(p => ({ ...p, top: top.has(p) })).sort(byStart);
 }
 const ST_LABEL = { pick: 'Pick', locked: 'Locked', W: 'Won', L: 'Lost', P: 'Push' };
 const playCard = (p, i) => `<div class="bb" data-play="${i}" style="--c:${esc(p.color || '#ff9f3a')}">${p.logo ? `<img src="${esc(p.logo)}" alt="">` : '<span></span>'}
@@ -1612,7 +1615,7 @@ function injectPicks(sport, sub) {
       : stack ? `<div class="pstack">${cards}</div>`
       : `<div class="swipe ${compact ? 'mini' : ''}" style="grid-template-rows:repeat(${rows}, auto)">${cards}</div>`;
     if (sport === 'home') {   // Home: each sport / market is its own collapsible bar
-      const gk = key + '|' + g.sp + g.title, go = !!(S.ui.groupOpen = S.ui.groupOpen || {})[gk], b = g.plays[0];
+      const gk = key + '|' + g.sp + g.title, go = !!(S.ui.groupOpen = S.ui.groupOpen || {})[gk], b = g.plays.reduce((m, p) => !m || p.w > m.w ? p : m, null);   // bar shows the best value
       return `<div class="pgroup"><button type="button" class="pgbar" data-gk="${esc(gk)}" aria-expanded="${go}">
           <span class="pgt"><span>${g.sp} ·</span> ${g.title}</span><span class="n">${g.plays.length}</span>
           <span class="pgb">${b ? `${esc(b.pick)} <em>${esc(b.edge)}</em>` : 'none locked yet'}</span><span class="pgc">${go ? '▴' : '▾'}</span></button>
