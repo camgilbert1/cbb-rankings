@@ -47,7 +47,7 @@ UA = {'User-Agent': 'hobby-nhl-model/0.1'}
 PROPBETS = 'https://sports.core.api.espn.com/v2/sports/hockey/leagues/nhl/events/{e}/competitions/{e}/odds/100/propBets'
 PROPS_VERSION = 'sog2'      # stamped on every play; the site's props record covers this version only
                             # (sog2 Dec 11 2026: blend rule below; sog1 = 60%+ / value rules, Dec 10)
-PTS_VERSION = 'pts1'        # points props (Dec 11 2026): own version and record
+PTS_VERSION = 'pts2'        # points props: own version and record (pts1 Dec 11 2026; pts2 Dec 12: team goals vs fixed 3.0)
 BLEND_W = 0.5               # Dec 11 2026 (user, after Sushi Bet showed 2 plays to our 15-40): a play locks when its value
 EV_MIN_BLEND = 0.05         # at DraftKings' price on P = 50% ours + 50% DraftKings no-vig is 5%+ (as ML / puck line).
                             # Every price-based rule leans under: DraftKings prices overs high (its shots lines ran ~4%
@@ -205,7 +205,10 @@ def _features(s, lam=None):
     if lam is not None:
         s = s.merge(lam[['lam', 'lam_a']], left_on='game_id', right_index=True, how='left')
         s['tm_lam'] = np.where(s['home'] == 1, s['lam'], s['lam_a'])
-        s['l_lam'] = np.log(s['tm_lam'] / s.groupby('season')['tm_lam'].transform('mean'))
+        # pts2 (Dec 12 2026): vs a fixed 3.0 goals, not the season mean, so league-wide scoring changes reach the
+        # projections. The season-mean version ran 2.9% low out of sample (4.8% this season, scoring up); this one
+        # 0.1% high, log loss better both seasons on over 0.5 and 1.5 (walk-forward, monthly refits, Oct 2025 - Dec 2026)
+        s['l_lam'] = np.log(s['tm_lam'] / 3.0)
         s = s.drop(columns=['lam', 'lam_a'])
     else:
         s['l_lam'] = np.nan
