@@ -462,6 +462,8 @@ def slate(day, up, out_players, lam=None):
     lines = espn_sog(day)
     if lines.empty:
         return lines
+    # Dec 12 2026 (user): goalie saves = his main line vs our projection only; no saves ladder rungs
+    lines = lines[~((lines['market'] == 'sv') & (lines['kind'] == 'ladder'))]
     s = _history()
     lines = lines.merge(up[['game_id', 'home_abbrev', 'away_abbrev', 'home_id', 'away_id', 'game_date', 'start_utc', 'season']],
                         on=['home_abbrev', 'away_abbrev'])
