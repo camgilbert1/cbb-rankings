@@ -54,6 +54,9 @@ jobs:
           for f in meta teams games; do
             curl -fsS "$SITE/data/$f.json?nhl=${{ github.run_id }}" -o "site/data/$f.json"
           done
+          # Dec 13 2026: an empty teams.json once slipped through (HTTP 200, 0 bytes) and every run copied it forward.
+          # Fail here instead, so nothing is published and the last good site stays up.
+          python -c "import json; [json.load(open(f'site/data/{f}.json')) for f in ('meta', 'teams', 'games')]"
           python nhl/NHLSite.py site/data --bust
 
       - name: Upload website
