@@ -326,13 +326,13 @@ const daysBack = n => { const t0 = new Date(S.meta.today + 'T12:00:00Z'), out = 
   for (let i = 1; i <= n; i++) { const d = new Date(t0); d.setUTCDate(t0.getUTCDate() - i); out.add(d.toISOString().slice(0, 10)); }
   return out; };
 const RMK = [['ats', 'ATS'], ['ou', 'O/U'], ['h1', '1H']];
-function cbbRecordTable() {
+function cbbRecordTable(only) {      // only = one market key (Results page tab); none = all rows (Home)
   const yd = dayBefore(S.meta.today), l7 = daysBack(7);
   const periods = [S.games.filter(g => g.date === yd), S.games.filter(g => l7.has(g.date)), S.games];
   const cell = s => s.w + s.l + s.p
     ? `<b class="num">${recStr(s)}</b><span class="u num ${s.units >= 0 ? 'pos' : 'neg'}">${unitsStr(s.units)}</span>` : '<span class="mut">—</span>';
   return `<table class="sc-table"><thead><tr><th></th><th>Yesterday</th><th>Last 7</th><th>Season</th></tr></thead><tbody>
-      ${RMK.map(([mk, lab]) => `<tr><th>${lab}</th>${periods.map(gs => `<td>${cell(mkStats(mk, gs))}</td>`).join('')}</tr>`).join('')}
+      ${RMK.filter(([mk]) => !only || mk === only).map(([mk, lab]) => `<tr><th>${lab}</th>${periods.map(gs => `<td>${cell(mkStats(mk, gs))}</td>`).join('')}</tr>`).join('')}
     </tbody></table>`;
 }
 
@@ -1513,7 +1513,7 @@ function renderResults() {
   $app.innerHTML = `
     <div class="page-head"><div><h1>Results</h1><div class="sub">How v3's official picks and predictions are doing · ${S.meta.season - 1}-${String(S.meta.season).slice(2)} season</div></div>
       <div class="controls" style="margin:0">${chips('data-mk', RMK, mk)}</div></div>
-    <div class="panel"><h2>Records <small>official picks, 1 unit each at −110</small></h2>${cbbRecordTable()}</div>
+    <div class="panel"><h2>Records <small>official picks, 1 unit each at −110</small></h2>${cbbRecordTable(mk)}</div>
     ${accuracy}${calibration}${unitsPanel}${list}`;
   document.querySelectorAll('[data-mk]').forEach(b => b.onclick = () => { ui.mk = b.dataset.mk; ui.date = null; renderResults(); });
   document.querySelectorAll('[data-per]').forEach(b => b.onclick = () => { ui.per = b.dataset.per; renderResults(); });
