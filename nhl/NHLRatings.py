@@ -26,6 +26,9 @@ CURRENT = SEASONS[-1]
 # Games not played yet (set by NHLPredict.py): columns game_id, season, game_type, game_date, home_id, away_id.
 # They get pregame ratings like any other game; their own stats stay empty.
 UPCOMING = None
+# Rating memory for the game model (v4.4, Dec 14 2026): 40-game half-life instead of 20. Honest walk-forward, 4 seasons:
+# goal deviance better every season (1.0658 -> 1.0635), win log loss same, total RMSE 2.313 -> 2.309, O/U same.
+HALFLIFE = 40
 
 
 def update_xg():

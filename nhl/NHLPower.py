@@ -47,7 +47,7 @@ def build(model, out_players=()):
                         'home_id': h, 'away_id': teams[(i + 1) % len(teams)]} for i, h in enumerate(teams)])
     R.UPCOMING = up
     try:
-        d = R.frame(20)
+        d = R.frame(R.HALFLIFE)          # same ratings as the game model (NHLPredict)
     finally:
         R.UPCOMING = None
     rows = LU.attach(d[d['game_id'].isin(up['game_id'])].copy(), LU.upcoming_features(up, out_players))

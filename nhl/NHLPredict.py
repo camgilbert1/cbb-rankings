@@ -429,7 +429,7 @@ def predict(day=None, update=None, save=False):
         print(f'No unplayed games on {day}')
         return None
     R.UPCOMING = up[['game_id', 'season', 'game_type', 'game_date', 'home_id', 'away_id']]
-    d = R.frame(20)
+    d = R.frame(R.HALFLIFE)
     R.UPCOMING = None
     st = NG.starters(day.replace('-', ''))
     NG.log(st)
