@@ -934,6 +934,21 @@ def run_v3(models, df_v2, games_today, ratings_df, state, spreads, bet_params=Be
                           f"stored games, shrunk); today's moves {madj.min():+.1f} to {madj.max():+.1f}")
                 except Exception as e:
                     print(f"::warning::margin pace stretch unavailable ({type(e).__name__}: {e}); margins unstretched")
+            # Shot quality / shooting luck (ShotQuality.py, Dec 2026): marks down teams that have shot better than their
+            # shots deserve, up teams that create better shots. Failure -> margin as before. The 1H margin inherits it.
+            shot_adj = [None] * len(Xb)
+            try:
+                import ShotQuality as SQ
+                conn = db_connect(); cur = conn.cursor()
+                shot_tg = SQ.load(cur); cur.close(); conn.close()
+                sadj, _, _ = SQ.margin_adjust(shot_tg, Xb['home_id'].values, Xb['away_id'].values,
+                                              Betting.season_start_for(today_ts))
+                blended = np.asarray(blended, dtype=float) + sadj
+                shot_adj = [round(float(x), 2) for x in sadj]
+                print(f"  Shot quality: margin moved for {int((sadj != 0).sum())} of {len(Xb)} games today "
+                      f"({sadj.min():+.1f} to {sadj.max():+.1f}; {len(shot_tg)} saved team-games)")
+            except Exception as e:
+                print(f"::warning::shot quality unavailable ({type(e).__name__}: {e}); margin without it this run")
             # First-half scores for the 1H tab (display only, no bets). Any failure leaves them blank this run.
             h1_home = h1_away = [None] * len(Xb)
             h1_adj = [None] * len(Xb)
@@ -959,9 +974,9 @@ def run_v3(models, df_v2, games_today, ratings_df, state, spreads, bet_params=Be
                        'box_total': None if bt is None else round(float(bt), 1), 'kp_total': round(float(kt), 1),
                        'h1_home_score': None if hh is None else round(float(hh), 1),
                        'h1_away_score': None if ha is None else round(float(ha), 1),
-                       'total_pace_adj': ta, 'h1_pace_adj': pa, 'margin_pace_adj': ma}
-                      for b, k, s, bt, kt, hh, ha, ta, pa, ma in zip(bx, kp, share, box_tot, kp_tot, h1_home, h1_away,
-                                                                    tot_adj, h1_adj, mar_adj)]
+                       'total_pace_adj': ta, 'h1_pace_adj': pa, 'margin_pace_adj': ma, 'margin_shot_adj': sa}
+                      for b, k, s, bt, kt, hh, ha, ta, pa, ma, sa in zip(bx, kp, share, box_tot, kp_tot, h1_home, h1_away,
+                                                                        tot_adj, h1_adj, mar_adj, shot_adj)]
             records = build_records(Xb, blended, v3_tot, spreads,
                                     f"v3_{datetime.now().strftime('%Y%m%d')}", extras, bet_params=bet_params,
                                     totals=totals, ou_scatter=ou_scatter, big_line_rule=True)
@@ -1089,7 +1104,7 @@ def upload_predictions(records, family=MODEL_FAMILY, table=PREDICTIONS_TABLE):
         Betting.ensure_bet_columns(cursor, table)
         Betting.ensure_ou_columns(cursor, table)
         for col_def in ("box_total DOUBLE", "kp_total DOUBLE", "h1_home_score DOUBLE", "h1_away_score DOUBLE",
-                        "total_pace_adj DOUBLE", "h1_pace_adj DOUBLE", "margin_pace_adj DOUBLE"):
+                        "total_pace_adj DOUBLE", "h1_pace_adj DOUBLE", "margin_pace_adj DOUBLE", "margin_shot_adj DOUBLE"):
             try:
                 cursor.execute(f"ALTER TABLE {table} ADD COLUMNS ({col_def})")
             except Exception:
@@ -1102,7 +1117,8 @@ def upload_predictions(records, family=MODEL_FAMILY, table=PREDICTIONS_TABLE):
         # Spread bet columns, the O/U line and the O/U bet columns travel together through the MERGE
         extra_cols = Betting.BET_COLUMNS + [('vegas_total', 'DOUBLE')] + Betting.OU_COLUMNS \
                      + [('box_total', 'DOUBLE'), ('kp_total', 'DOUBLE')] \
-                     + [('h1_home_score', 'DOUBLE'), ('h1_away_score', 'DOUBLE'), ('total_pace_adj', 'DOUBLE'), ('h1_pace_adj', 'DOUBLE'), ('margin_pace_adj', 'DOUBLE')]   # v3 only (NULL for v2)
+                     + [('h1_home_score', 'DOUBLE'), ('h1_away_score', 'DOUBLE'), ('total_pace_adj', 'DOUBLE'), ('h1_pace_adj', 'DOUBLE'), ('margin_pace_adj', 'DOUBLE'),
+                        ('margin_shot_adj', 'DOUBLE')]   # v3 only (NULL for v2)
         bet_names = [c for c, _ in extra_cols]
         bet_casts = ', '.join(f"CAST({c} AS {kind}) AS {c}" for c, kind in extra_cols)
         rows, seen = [], set()

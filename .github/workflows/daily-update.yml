@@ -84,6 +84,15 @@ jobs:
           DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
         run: python PlayByPlay.py
 
+      - name: Shot quality (ESPN play-by-play shot locations, ~1 call per game)
+        timeout-minutes: 15
+        continue-on-error: true
+        env:
+          DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
+          DATABRICKS_HTTP_PATH: ${{ secrets.DATABRICKS_HTTP_PATH }}
+          DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
+        run: python ShotQuality.py
+
       - name: Generate game predictions
         timeout-minutes: 20
         env:
