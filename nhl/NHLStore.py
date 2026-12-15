@@ -23,7 +23,8 @@ VOLUME = '/Volumes/workspace/default/nhl_data'
 # v4.2 (Dec 8 2026): league-trend input removed (it made totals run low).
 # v4.4 (Dec 14 2026): team ratings remember 40 games instead of 20 (NHLRatings.HALFLIFE).
 # v4.5 (Dec 15 2026): + close-game xG share and short-term form (NHLRatings.close_form).
-MODEL_VERSION = 'v4.5'
+# v4.6 (Dec 15 2026): moneyline picks need 1%+ value on the blend instead of 3% (NHLPredict.EV_MIN_ML).
+MODEL_VERSION = 'v4.6'
 FILES = ['games.parquet', 'shots.parquet', 'goalies.parquet', 'shot_xg.parquet', 'skaters.parquet', 'lines.parquet',
          'goalie_starters_log.parquet', 'onice.parquet', 'xg_model_20262027.json',
          'predictions.parquet', 'predictions_log.parquet', 'picks.parquet', 'updated.json', 'reg_odds.parquet', 'power.parquet',

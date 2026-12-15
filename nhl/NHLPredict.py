@@ -197,7 +197,8 @@ UPDATED = os.path.join(R.ROOT, 'updated.json')                 # ET date of the 
 # Dec 8), so earlier runs still wait for Confirmed.
 EV_MIN = 0.03              # value of 3%+ at the price shown when the pick locks
 EV_MIN_PL = 0.06           # puck line needs 6%+ (Dec 9 2026: backtest +1.2% ROI at 6%, -2.8% at 3%; user chose 6%); on the market blend since Dec 11
-EV_MIN_ML = 0.03           # moneyline: 3%+ on the market blend below (was 6% on our number alone, same day)
+EV_MIN_ML = 0.01           # moneyline: 1%+ on the market blend below (v4.6, Dec 15 2026; was 3%, and 6% on our number alone before Dec 11)
+# Dec 15 2026 honest backtest (v4.5, 3 seasons): 3% bar 435 bets +5.8%; 1% bar 735 bets +7.4%; the added 1-3% edge bets alone 300, +9.9%, positive every season.
 # Market blend for moneyline picks (Dec 10 2026, user approved): P = BLEND_W x our calibrated chance + (1 - BLEND_W) x
 # DraftKings' no-vig chance. Decides ML picks only; the model never sees market prices. Walk-forward, 3,709 games:
 # blend log loss 0.6628 vs market 0.6639 vs ours 0.6646; ML picks at 3%+ +4.5% ROI, positive in all 4 seasons
