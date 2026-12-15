@@ -27,8 +27,8 @@ import NHLRatings as R  # noqa: E402
 import NHLLineup as LU  # noqa: E402
 
 POWER = os.path.join(R.ROOT, 'power.parquet')
-OWN = ['l_r_xgf', 'l_r_gf', 'l_s_xgf', 'w_s_xgf', 'rel_v_prod', 'rel_v_tg', 'rel_v_on', 'rel_v_pp']
-OPP = ['l_o_xga', 'l_o_ga', 'l_os_xga', 'w_os_xga', 'o_rel_v_prod', 'o_rel_v_tg', 'o_rel_v_on', 'o_rel_v_pk', 'goalie_rating']
+OWN = ['l_r_xgf', 'l_r_gf', 'l_s_xgf', 'w_s_xgf', 'rel_v_prod', 'rel_v_tg', 'rel_v_on', 'rel_v_pp', 'cl_share', 'f_xgd']
+OPP = ['l_o_xga', 'l_o_ga', 'l_os_xga', 'w_os_xga', 'o_rel_v_prod', 'o_rel_v_tg', 'o_rel_v_on', 'o_rel_v_pk', 'goalie_rating', 'o_cl_share', 'o_f_xgd']
 
 
 def build(model, out_players=()):

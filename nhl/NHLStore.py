@@ -22,7 +22,8 @@ VOLUME = '/Volumes/workspace/default/nhl_data'
 # v4.1 (Dec 8 2026): model v4 (on-ice lineups) + over/under calibrated on the gap to the line.
 # v4.2 (Dec 8 2026): league-trend input removed (it made totals run low).
 # v4.4 (Dec 14 2026): team ratings remember 40 games instead of 20 (NHLRatings.HALFLIFE).
-MODEL_VERSION = 'v4.4'
+# v4.5 (Dec 15 2026): + close-game xG share and short-term form (NHLRatings.close_form).
+MODEL_VERSION = 'v4.5'
 FILES = ['games.parquet', 'shots.parquet', 'goalies.parquet', 'shot_xg.parquet', 'skaters.parquet', 'lines.parquet',
          'goalie_starters_log.parquet', 'onice.parquet', 'xg_model_20262027.json',
          'predictions.parquet', 'predictions_log.parquet', 'picks.parquet', 'updated.json', 'reg_odds.parquet', 'power.parquet',

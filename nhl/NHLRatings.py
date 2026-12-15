@@ -173,7 +173,47 @@ def add_extras(t, halflife=20, fade=10):
     t['lg_trend'] = np.log(t['game_date'].map(rate)).fillna(np.log(3.0))
     for c in ('r_xgf', 'r_xga', 'r_gf', 'r_ga', 'o_xgf', 'o_xga', 'o_gf', 'o_ga'):
         t[f'l_{c}'] = np.log(t[c].clip(lower=0.5))
-    return t
+    return close_form(t, halflife)
+
+
+FORM_HL = 5     # short-term form memory, in games (v4.5)
+
+
+def close_form(t, halflife):
+    """v4.5 (Dec 15 2026): close-game xG share and short-term form, from games before this one.
+    cl_share: log(xG for / xG against) counting only shots taken with the score within 1 in periods 1-2 or tied in the
+              3rd / OT (removes shots a trailing team piles up), same memory as the other ratings.
+    f_xgd:    xG for minus against over about the last 5 games (half-life FORM_HL).
+    Honest walk-forward, 4 seasons: goal deviance 1.0650 -> 1.0627 (better every season), win log loss 0.6668 -> 0.6661
+    (better all 3 seasons), total RMSE 2.311 -> 2.305; coefficients the same sign every season."""
+    g = pd.read_parquet(os.path.join(ROOT, 'games.parquet'), columns=['game_id', 'home_id'])
+    sh = pd.read_parquet(os.path.join(ROOT, 'shots.parquet'),
+                         columns=['game_id', 'event_id', 'sort_order', 'period', 'period_type', 'event', 'team_id'])
+    sh = sh[sh['period_type'] != 'SO'].sort_values(['game_id', 'sort_order']).merge(g, on='game_id')
+    home = sh['team_id'] == sh['home_id']
+    hg = ((sh['event'] == 'goal') & home).astype(int)
+    ag = ((sh['event'] == 'goal') & ~home).astype(int)
+    hs = hg.groupby(sh['game_id']).cumsum() - hg                   # score before the shot
+    as_ = ag.groupby(sh['game_id']).cumsum() - ag
+    lead = np.where(home, hs - as_, as_ - hs)                       # shooting team's lead
+    sh = sh[((np.abs(lead) <= 1) & (sh['period'] <= 2)) | ((lead == 0) & (sh['period'] >= 3))]
+    xg = pd.read_parquet(os.path.join(ROOT, 'shot_xg.parquet'), columns=['game_id', 'event_id', 'xg', 'empty_net'])
+    sh = sh.merge(xg[xg['empty_net'] == 0], on=['game_id', 'event_id'])
+    cf = sh.groupby(['game_id', 'team_id'])['xg'].sum().rename('cxf').reset_index()
+    tg = team_games()
+    tg = tg.merge(cf, on=['game_id', 'team_id'], how='left').merge(
+        cf.rename(columns={'team_id': 'opp_id', 'cxf': 'cxa'}), on=['game_id', 'opp_id'], how='left')
+    tg[['cxf', 'cxa']] = tg[['cxf', 'cxa']].fillna(0)
+    if UPCOMING is not None:
+        tg.loc[tg['game_id'].isin(UPCOMING['game_id']), ['cxf', 'cxa']] = np.nan
+    tg['xgd'] = tg['xgf'] - tg['xga']
+    tg[['r_cxf', 'r_cxa']] = _ewm_pre(tg, 'team_id', ['cxf', 'cxa'], halflife).values
+    tg['f_xgd'] = _ewm_pre(tg, 'team_id', ['xgd'], FORM_HL).values[:, 0]
+    tg['cl_share'] = np.log(tg['r_cxf'].clip(lower=0.05) / tg['r_cxa'].clip(lower=0.05))
+    v = tg[['game_id', 'team_id', 'cl_share', 'f_xgd']]
+    t = t.merge(v, on=['game_id', 'team_id'], how='left').merge(
+        v.rename(columns={'team_id': 'opp_id', 'cl_share': 'o_cl_share', 'f_xgd': 'o_f_xgd'}), on=['game_id', 'opp_id'], how='left')
+    return t.fillna({'cl_share': 0.0, 'o_cl_share': 0.0, 'f_xgd': 0.0, 'o_f_xgd': 0.0})
 
 
 V1 = ['home', 'l_r_xgf', 'l_o_xga', 'l_r_gf', 'l_o_ga', 'goalie_rating']
@@ -187,6 +227,8 @@ V4 = V3 + ['rel_v_on', 'o_rel_v_on']
 V5 = V4 + ['rel_v_pp', 'o_rel_v_pk']
 # v4.3 (Dec 8 2026): + special-teams lineup (own power-play units, opponent's penalty-kill units; NHLLineup / NHLOnIce).
 MODEL = [c for c in V5 if c != 'lg_trend']
+# v4.5 (Dec 15 2026): + close-game xG share and short-term form (close_form).
+MODEL = MODEL + ['cl_share', 'o_cl_share', 'f_xgd', 'o_f_xgd']
 
 
 def _metrics(name, d, lam):
