@@ -404,7 +404,7 @@ function nhlPicks(g) {
   return '';
 }
 // Bets on watch: the best side of each market with 3%+ value that hasn't locked as a beta pick yet
-const NHL_EV_MIN = 0.03, NHL_EV_MIN_PL = 0.06, NHL_EV_MIN_ML = 0.03, NHL_EV_MIN_TOT = 0.06, NHL_ML_MAX_FAV = -140;   // ML: 3%+ on the market blend; totals 6%+
+const NHL_EV_MIN = 0.03, NHL_EV_MIN_PL = 0.06, NHL_EV_MIN_ML = 0.01, NHL_EV_MIN_TOT = 0.06, NHL_ML_MAX_FAV = -140;   // ML: 1%+ on the market blend (v4.6); totals 6%+
 // Moneyline picks use a 50/50 blend of our win chance and the market's no-vig chance (NHLPredict BLEND_W, Dec 10 2026)
 const blendHome = g => has(g.p_blend_home) ? g.p_blend_home : has(g.mkt_home) ? (g.p_home + g.mkt_home) / 2 : g.p_home;
 const evAt = (p, m) => has(p) && has(m) ? p * (m > 0 ? m / 100 : 100 / -m) - (1 - p) : null;
@@ -709,7 +709,7 @@ function renderNHLResults() {
       <td class="num">${sgn(p.ev * 100, 1)}%</td>
       <td>${p.result ? `<span class="res ${p.result}">${p.result}</span>` : '<span class="mut">Pending</span>'}</td>
       <td class="num ${p.result ? (p.units_won >= 0 ? 'pos' : 'neg') : 'mut'}">${p.result ? sgn(p.units_won, 2) + 'u' : '—'}</td></tr>`).join('')
-    || `<tr><td colspan="6" class="mut">No beta picks yet for this model. Picks lock once both goalies are confirmed (or at the last run before puck drop) and the model sees value: moneyline 3%+ on the 50/50 blend with the market, totals and puck line 6%+, regulation 3%+.</td></tr>`;
+    || `<tr><td colspan="6" class="mut">No beta picks yet for this model. Picks lock once both goalies are confirmed (or at the last run before puck drop) and the model sees value: moneyline 1%+ on the 50/50 blend with the market, totals and puck line 6%+, regulation 3%+.</td></tr>`;
   $app.innerHTML = `
     <div class="page-head"><div><h1>NHL <em>results</em> <span class="tag beta">BETA</span></h1>
       <div class="sub">Beta picks${S.nhl.model_version ? ` from model ${esc(S.nhl.model_version)}` : ''} · 1 unit each · not official picks</div></div></div>
