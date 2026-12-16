@@ -229,6 +229,8 @@ V5 = V4 + ['rel_v_pp', 'o_rel_v_pk']
 MODEL = [c for c in V5 if c != 'lg_trend']
 # v4.5 (Dec 15 2026): + close-game xG share and short-term form (close_form).
 MODEL = MODEL + ['cl_share', 'o_cl_share', 'f_xgd', 'o_f_xgd']
+# v4.7 (Dec 2026): + player impact: own lineup offense and the opponent lineup's defense (NHLPlayers / NHLLineup).
+MODEL = MODEL + ['p_off', 'o_p_def']
 
 
 def _metrics(name, d, lam):

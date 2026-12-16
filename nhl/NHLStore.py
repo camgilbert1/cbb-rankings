@@ -24,12 +24,13 @@ VOLUME = '/Volumes/workspace/default/nhl_data'
 # v4.4 (Dec 14 2026): team ratings remember 40 games instead of 20 (NHLRatings.HALFLIFE).
 # v4.5 (Dec 15 2026): + close-game xG share and short-term form (NHLRatings.close_form).
 # v4.6 (Dec 15 2026): moneyline picks need 1%+ value on the blend instead of 3% (NHLPredict.EV_MIN_ML).
-MODEL_VERSION = 'v4.6'
+# v4.7 (Dec 2026): player impact ratings from shift data in the goals model, lineup chaos in the over/under fit.
+MODEL_VERSION = 'v4.7'
 FILES = ['games.parquet', 'shots.parquet', 'goalies.parquet', 'shot_xg.parquet', 'skaters.parquet', 'lines.parquet',
          'goalie_starters_log.parquet', 'onice.parquet', 'xg_model_20262027.json',
          'predictions.parquet', 'predictions_log.parquet', 'picks.parquet', 'updated.json', 'reg_odds.parquet', 'power.parquet',
          'props.parquet', 'props_log.parquet', 'props_picks.parquet', 'espn_athletes.parquet',
-         'edge_snapshots.parquet']      # daily NHL EDGE team stats (NHLEdge, Dec 15 2026)
+         'edge_snapshots.parquet', 'stints.parquet', 'player_ratings.parquet']      # daily NHL EDGE team stats (NHLEdge, Dec 15 2026)
 SITE_FILES = ['predictions.parquet', 'picks.parquet', 'power.parquet', 'props.parquet', 'props_picks.parquet']   # what the website build needs
 
 

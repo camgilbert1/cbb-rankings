@@ -58,6 +58,8 @@ def update_data():
     LU.build(merge=True)            # skater lines (needs the new games' xG)
     import NHLOnIce
     NHLOnIce.build(merge=True)      # on-ice 5-on-5 xG for / against per skater
+    import NHLPlayers
+    NHLPlayers.build_stints(merge=True)   # 5-on-5 stints for player impact ratings (v4.7)
 
 
 def upcoming(day):
@@ -126,10 +128,22 @@ def fit_models(d):
     oos = oos.join(lines, how='inner').join(games[['home_score', 'away_score']], how='inner').dropna(subset=['total'])
     oos['actual'] = oos['home_score'] + oos['away_score']
     oos = oos[oos['actual'] != oos['total']]
-    lr = LogisticRegression(C=1e6).fit((oos['model_total'] - oos['total']).values[:, None], (oos['actual'] > oos['total']).astype(int))
-    ou = (float(lr.intercept_[0]), float(lr.coef_[0][0]))
-    print(f'Over/under calibration: {len(oos)} games, P(over) = logistic({ou[0]:+.3f} {ou[1]:+.3f} x (our total - line))')
+    # v4.7 (Dec 2026): + lineup chaos (both lineups' player-impact offense + defense, xG per game above average).
+    # Dec 15 2026 backtest: O/U log loss 0.6919 -> 0.6906, better in both test seasons; it beat the market price too.
+    oos = oos.join(_chaos(d), how='left').fillna({'chaos': 0.0})
+    X = np.column_stack([oos['model_total'] - oos['total'], oos['chaos']])
+    lr = LogisticRegression(C=1e6).fit(X, (oos['actual'] > oos['total']).astype(int))
+    ou = (float(lr.intercept_[0]), float(lr.coef_[0][0]), float(lr.coef_[0][1]))
+    print(f'Over/under calibration: {len(oos)} games, P(over) = logistic({ou[0]:+.3f} {ou[1]:+.3f} x (our total - line) '
+          f'{ou[2]:+.3f} x lineup chaos)')
     return model, ou, so_per_tie, wcal
+
+
+def _chaos(d):
+    """Per game: both lineups' player-impact offense + defense (NHLPlayers), from the home team's row."""
+    h = d[d['home'] == 1].set_index('game_id')
+    cols = [c for c in ('p_off', 'p_def', 'o_p_off', 'o_p_def') if c in h.columns]
+    return h[cols].sum(axis=1).rename('chaos').to_frame()
 
 
 def calibrate_win(p, wcal):
@@ -206,7 +220,7 @@ EV_MIN_ML = 0.01           # moneyline: 1%+ on the market blend below (v4.6, Dec
 # (ours alone at 6%+: +2.5%, one losing season). ~7 ML plays a week; some nights none.
 BLEND_W = 0.5
 OOS_LAM = pd.DataFrame(columns=['lam', 'lam_a'])   # set by fit_models
-EV_MIN_TOT = 0.06          # totals need 6%+ (Dec 10 2026, 3 seasons: 3% +2.3% ROI, 6% +8.7%; a market blend did not help totals)
+EV_MIN_TOT = 0.03          # totals need 3%+ (v4.7, Dec 15 2026: with lineup chaos, honest 2 seasons 3% 323 bets +2.0%, 1% +2.9%, 6% -20% on 119; was 6%)
 SIDE_MARKETS = ('ml', 'pl', 'reg')   # one of these per game (Dec 11 2026)
 ML_MAX_FAV = -140          # no moneyline pick on a favorite priced worse than -140 (user's limit, Dec 9 2026)
 UNITS = 1.0
@@ -474,7 +488,8 @@ def predict(day=None, update=None, save=False):
         j[c] = [lines.get((hh, aa), {}).get(c) for hh, aa in zip(j['home_abbrev'], j['away_abbrev'])]
     j['mkt_home'] = [_novig(mh, ma) for mh, ma in zip(j['ml_home'], j['ml_away'])]
     gap = j['exp_total'] - pd.to_numeric(j['total'], errors='coerce')
-    j['p_over'] = 1 / (1 + np.exp(-(ou[0] + ou[1] * gap)))          # NaN when there's no line
+    j['chaos'] = _chaos(rows)['chaos'].reindex(j.index).fillna(0.0)
+    j['p_over'] = 1 / (1 + np.exp(-(ou[0] + ou[1] * gap + ou[2] * j['chaos'])))          # NaN when there's no line
     j['p_under'] = 1 - j['p_over']
     # puck line and regulation (NHLRegulation empty-net model)
     try:

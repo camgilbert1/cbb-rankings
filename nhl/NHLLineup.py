@@ -73,6 +73,10 @@ K_ST = 60.0            # special-teams ratings: shrink with this many power-play
 VALUES = ['v_prod', 'v_tg', 'v_on', 'v_pp', 'v_pk']
 FEATURES = ['rel_v_prod', 'o_rel_v_prod', 'rel_v_tg', 'o_rel_v_tg', 'rel_v_on', 'o_rel_v_on',
             'rel_v_pp', 'o_rel_v_pp', 'rel_v_pk', 'o_rel_v_pk']
+# v4.7 (Dec 2026): player impact from 5-on-5 shift data (NHLPlayers): lineup offense / defense in xG per game above
+# average, own and opponent's (not relative to the recent lineup: that version added nothing in the backtest).
+PLAYER = ['p_off', 'p_def']
+PLAYER_FEATURES = ['p_off', 'o_p_off', 'p_def', 'o_p_def']
 # Tested Dec 8 2026 (honest, 3 test seasons): own xG + 0.6 x assists ("prod") 0.6696 -> 0.6687 win log loss,
 # + takeaways - giveaways 0.6682. Points-based similar; plus-minus, blocks, hits: nothing.
 # + on-ice (shift charts, NHLOnIce.py): 5-on-5 xG for minus against while he's on the ice, relative to his team with
@@ -165,7 +169,8 @@ def team_features():
     d = _decayed(s, ['one', 'toi', 'prod', 'tg'])
     s['v_prod'], s['v_tg'] = _value(s, d)
     L = s.groupby(['game_id', 'team_id', 'game_date'])[['v_prod', 'v_tg']].sum().reset_index()
-    return _relative(_with_onice(L))
+    import NHLPlayers as NPL
+    return _relative(_with_onice(L)).merge(NPL.game_values(s), on=['game_id', 'team_id'], how='left')
 
 
 def _relative(L):
@@ -191,6 +196,8 @@ def upcoming_features(up, out_players=()):
     cur_on = (on_now.groupby('player_id')[['v_on', 'v_pp', 'v_pk']].last() if on_now is not None
               else pd.DataFrame(columns=['v_on', 'v_pp', 'v_pk'], dtype=float))
     out_players = set(out_players)
+    import NHLPlayers as NPL
+    cur_p = NPL.current_values(s)
     rows = []
     for _, g in up.iterrows():
         for team in (g['home_id'], g['away_id']):
@@ -201,11 +208,12 @@ def upcoming_features(up, out_players=()):
             rows.append({'game_id': g['game_id'], 'team_id': team, 'game_date': g['game_date'],
                          'v_prod': v['v_prod'], 'v_tg': v['v_tg'],
                          **cur_on.reindex(lineup).fillna(0).sum().to_dict(),
+                         **cur_p.reindex(lineup).fillna(0).sum().to_dict(),
                          'n_dressed': len(lineup)})
     tonight = pd.DataFrame(rows)
-    both = _relative(pd.concat([L, tonight.drop(columns='n_dressed')], ignore_index=True))
+    both = _relative(pd.concat([L, tonight.drop(columns=['n_dressed'] + PLAYER)], ignore_index=True))
     res = both[both['game_id'].isin(up['game_id'])][['game_id', 'team_id'] + ['rel_' + v for v in VALUES]]
-    return res.merge(tonight[['game_id', 'team_id', 'n_dressed']], on=['game_id', 'team_id'])
+    return res.merge(tonight[['game_id', 'team_id', 'n_dressed'] + PLAYER], on=['game_id', 'team_id'])
 
 
 INJURIES = 'https://site.api.espn.com/apis/site/v2/sports/hockey/nhl/injuries'
@@ -244,11 +252,12 @@ def injured_out():
 
 def attach(t, feats):
     """Add own and opponent lineup features to a ratings frame (missing -> 0)."""
-    own = ['rel_' + v for v in VALUES]
+    own = ['rel_' + v for v in VALUES] + [c for c in PLAYER if c in feats.columns]
     f = feats[['game_id', 'team_id'] + own]
-    t = t.drop(columns=[c for c in FEATURES if c in t.columns]).merge(f, on=['game_id', 'team_id'], how='left')
+    t = t.drop(columns=[c for c in FEATURES + PLAYER_FEATURES if c in t.columns]).merge(f, on=['game_id', 'team_id'], how='left')
     t = t.merge(f.rename(columns={'team_id': 'opp_id', **{c: 'o_' + c for c in own}}), on=['game_id', 'opp_id'], how='left')
-    t[FEATURES] = t[FEATURES].fillna(0.0)
+    cols = [c for c in FEATURES + PLAYER_FEATURES if c in t.columns]
+    t[cols] = t[cols].fillna(0.0)
     return t
 
 
