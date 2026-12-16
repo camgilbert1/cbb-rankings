@@ -40,6 +40,7 @@ import NHLRegulation as NR  # noqa: E402
 import NHLPower as NPW  # noqa: E402
 import NHLProps as NPR  # noqa: E402
 import NHLRatings as R  # noqa: E402
+import NHLEdge as NE  # noqa: E402
 from NHLStore import MODEL_VERSION  # noqa: E402
 
 OUT = os.path.join(R.ROOT, 'predictions')
@@ -420,6 +421,10 @@ def predict(day=None, update=None, save=False):
         if save:
             json.dump({'date': today_et, 'utc': now.isoformat(timespec='seconds')}, open(UPDATED, 'w'))
     if save:
+        try:
+            NE.snapshot()                                     # daily EDGE team stats for a later test (never blocks predictions)
+        except Exception as e:
+            print(f'::warning::EDGE snapshot failed: {type(e).__name__}: {e}')
         grade_picks()
         try:
             NPR.grade()                                       # shots-on-goal props (never blocks predictions)
