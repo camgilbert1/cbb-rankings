@@ -404,7 +404,7 @@ function nhlPicks(g) {
   return '';
 }
 // Bets on watch: the best side of each market with 3%+ value that hasn't locked as a beta pick yet
-const NHL_EV_MIN = 0.03, NHL_EV_MIN_PL = 0.06, NHL_EV_MIN_ML = 0.01, NHL_EV_MIN_TOT = 0.03, NHL_ML_MAX_FAV = -140;   // ML: 1%+ on the market blend (v4.6); totals 3%+ (v4.7)
+const NHL_EV_MIN = 0.03, NHL_EV_MIN_PL = 0.06, NHL_EV_MIN_ML = 0.01, NHL_EV_MIN_TOT = 0.03, NHL_ML_MAX_FAV = -170;   // ML: 1%+ on the market blend (v4.6); totals 3%+ (v4.7)
 // Moneyline picks use a 50/50 blend of our win chance and the market's no-vig chance (NHLPredict BLEND_W, Dec 10 2026)
 const blendHome = g => has(g.p_blend_home) ? g.p_blend_home : has(g.mkt_home) ? (g.p_home + g.mkt_home) / 2 : g.p_home;
 const evAt = (p, m) => has(p) && has(m) ? p * (m > 0 ? m / 100 : 100 / -m) - (1 - p) : null;

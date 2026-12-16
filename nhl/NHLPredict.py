@@ -222,7 +222,7 @@ BLEND_W = 0.5
 OOS_LAM = pd.DataFrame(columns=['lam', 'lam_a'])   # set by fit_models
 EV_MIN_TOT = 0.03          # totals need 3%+ (v4.7, Dec 15 2026: with lineup chaos, honest 2 seasons 3% 323 bets +2.0%, 1% +2.9%, 6% -20% on 119; was 6%)
 SIDE_MARKETS = ('ml', 'pl', 'reg')   # one of these per game (Dec 11 2026)
-ML_MAX_FAV = -140          # no moneyline pick on a favorite priced worse than -140 (user's limit, Dec 9 2026)
+ML_MAX_FAV = -170          # no moneyline pick on a favorite priced worse than -170 (user's limit; -140 Dec 9, -170 Dec 16 2026)
 UNITS = 1.0
 REQUIRE_CONFIRMED = True   # both starting goalies must be Confirmed (except at the game's last run, see final_run)
 RUN_EVERY_MIN = 60         # runs come hourly (PC task, 9:05 AM - 7:05 PM MT)
