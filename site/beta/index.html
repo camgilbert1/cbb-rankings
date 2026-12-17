@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title>Bet Penguin beta</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=DM+Mono:wght@500&family=Instrument+Serif:ital@0;1&family=Space+Grotesk:wght@500;700&family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Anton&family=Pixelify+Sans:wght@500;700&family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=DM+Mono:wght@500&family=Instrument+Serif:ital@0;1&family=Space+Grotesk:wght@500;700&family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Anton&family=Plus+Jakarta+Sans:wght@400;600;800&family=Geist:wght@400;600;700&family=Geist+Mono:wght@500;600&family=Syne:wght@700;800&family=Outfit:wght@400;500;600&family=Caveat:wght@600;700&family=Nunito:wght@400;600;800&family=Pixelify+Sans:wght@500;700&family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
 <!-- Beta redesign (Dec 16 2026). Runs the live site's own app.js for data, pick logic, live scores and the
      Results / Team Ratings / Props pages, and draws Home, Games, 1H, NHL Games and Power itself.
      Team colours: colors.json (ESPN primary / alternate). -->
@@ -532,6 +532,131 @@ html[data-theme=tavus] .thm{background:#FBFAF6;border:1.5px solid #111;border-ra
 html:is([data-theme=giga],[data-theme=collider],[data-theme=tavus]) .legacy .chart polyline[stroke="#f2c84b"]{stroke:#C98A00}
 html:is([data-theme=giga],[data-theme=collider],[data-theme=tavus]) .legacy .chart polyline[stroke="#7be08f"]{stroke:#1E7F55}
 html:is([data-theme=giga],[data-theme=collider],[data-theme=tavus]) .legacy .chart polyline[stroke="#7cc4ff"]{stroke:#2E6DB4}
+
+html:is([data-theme=blended],[data-theme=huly],[data-theme=chutes],[data-theme=critter]) .lt{padding:30px 18px 50px;min-height:150px}
+
+/* ===== Horizon (Blended Tech): pastel sky to hills, centred hero, big rounded bold type, pill shapes ===== */
+html[data-theme=blended]{color-scheme:light;--bg:#F4F1FA;--s1:#FFFFFF;--s2:#F5F2FB;--s3:#E4DEF2;--line:#ECE7F5;--tx:#1F1A33;--soft:#6B6585;--dim:#A7A1BE;
+  --grn:#1E8A5A;--red:#D2445A;--amb:#B06E10;--ice:#6C5CE7;--beak:#F0743E;--hf:'Plus Jakarta Sans',system-ui,sans-serif;--gapbg:#6C5CE71f;--gaptx:#6C5CE7}
+html[data-theme=blended] body{font-family:'Plus Jakarta Sans',system-ui,sans-serif;background:linear-gradient(180deg,#D9D3FF 0,#F8D9E8 170px,#FFE9D6 260px,#F4F1FA 420px)}
+html[data-theme=blended] .hd{background:#D9D3FFcc}
+html[data-theme=blended] .tb{background:#FFFFFFee;border-top:0;box-shadow:0 -10px 30px -16px #6C5CE755}
+html[data-theme=blended] .dk.hz{display:block;position:absolute;inset:0}
+.hz .sun{position:absolute;left:50%;bottom:22px;width:150px;height:75px;margin-left:-75px;border-radius:150px 150px 0 0;background:linear-gradient(180deg,#FFD7A8,#FFB3C7);opacity:.75}
+.hz svg{position:absolute;left:0;right:0;bottom:0;width:100%;height:64px}
+html[data-theme=blended] .lt{text-align:center}
+html[data-theme=blended] .lt h1{font-family:var(--hf);font-weight:800;font-size:38px;letter-spacing:-1.4px}
+html[data-theme=blended] .lt p{color:#5D5578}
+html[data-theme=blended] :is(.sh h2,.pgh h3,.mid .sc,.pkl>b,.pke b,.tl b){font-family:var(--hf);font-weight:800;letter-spacing:-.6px}
+html[data-theme=blended] .seg{background:none;gap:8px;justify-content:center;flex-wrap:wrap}
+html[data-theme=blended] .seg button{flex:0 0 auto;background:#fff;border-radius:999px;padding:10px 18px;box-shadow:0 6px 16px -10px #6C5CE788}
+html[data-theme=blended] .seg button[aria-pressed=true],html[data-theme=blended] .chip[aria-pressed=true],html[data-theme=blended] .legacy .chip.on{background:linear-gradient(135deg,#6C5CE7,#B06CF2);color:#fff}
+html[data-theme=blended] :is(.gc,.box,.pl,.sb,.tl,.empty,.legacy .panel,.legacy .stat,.legacy .recbar,.legacy .psec,.legacy .pp-game,.legacy .today-rec,.legacy .team-hero,.legacy .mcard){background:#fff;border-radius:28px;box-shadow:0 18px 40px -24px #6C5CE788}
+html[data-theme=blended] .ban{margin:10px 10px 0;border-radius:22px}
+html[data-theme=blended] .gc.pick{box-shadow:0 0 0 2px #F0743E,0 18px 40px -20px #F0743E88}
+html[data-theme=blended] .gc.watching{box-shadow:0 0 0 2px #F2B33D,0 18px 40px -20px #F2B33D77}
+html[data-theme=blended] .pk{background:#FAF8FE;border-radius:20px;box-shadow:none}
+html[data-theme=blended] :is(.chip,.inp,.sel,.tog){border-radius:999px;background:#fff;box-shadow:0 4px 12px -8px #6C5CE788}
+html[data-theme=blended] .trk{height:10px;border-radius:999px}
+html[data-theme=blended] .trk .f{border-radius:999px}
+html[data-theme=blended] :is(.rc.W,.pill.ok,.legacy .res.W){background:#DDF4E8}html[data-theme=blended] :is(.rc.L,.legacy .res.L){background:#FBE0E5}
+html[data-theme=blended] .tags span{background:#F5F2FB}
+
+/* ===== Neon (Huly): dense dark dashboard, neon gradient borders, technical font + mono numbers ===== */
+html[data-theme=huly]{--bg:#07080C;--s1:#0C0E14;--s2:#13161F;--s3:#232838;--line:#1A1E2A;--tx:#E8EBF5;--soft:#7F8699;--dim:#4C5366;
+  --grn:#2BE4A0;--red:#FF4D7A;--amb:#FFB547;--ice:#8C7BFF;--beak:#FF5FA2;--hf:'Geist',system-ui,sans-serif;--mf:'Geist Mono',ui-monospace,monospace}
+html[data-theme=huly] body{font-family:'Geist',system-ui,sans-serif;font-size:14px}
+html[data-theme=huly] .dk.beam{display:block;position:absolute;inset:-40px -20px 0;background:conic-gradient(from 200deg at 50% 0%,#0000 0deg,#8C7BFF55 20deg,#FF5FA244 40deg,#0000 70deg);filter:blur(24px);opacity:.9}
+html[data-theme=huly] .hd{background:#07080Ccc;border-bottom:1px solid #1A1E2A}
+html[data-theme=huly] .tb{background:#090A10f0;border-top:1px solid #1A1E2A}
+html[data-theme=huly] .lt h1{font-family:var(--hf);font-weight:700;font-size:30px;letter-spacing:-.8px}
+html[data-theme=huly] .lt h1::after{content:"";display:block;width:64px;height:3px;border-radius:2px;margin-top:10px;background:linear-gradient(90deg,#FF5FA2,#8C7BFF,#22D3EE)}
+html[data-theme=huly] :is(.sh h2,.pgh h3){font-family:var(--hf);font-weight:600;font-size:13px;letter-spacing:1.4px;text-transform:uppercase;color:var(--soft)}
+html[data-theme=huly] :is(.ml b,.pkm,.sbg span,.pr .e b,.pw .v b,.wb .wbl b,.lnt span,.pt span,.mid .sc,.pke b,.tl b,.uchip b,.gap .n){font-family:var(--mf)}
+html[data-theme=huly] :is(.gc,.box,.pl,.sb,.tl,.empty,.legacy .panel,.legacy .stat,.legacy .recbar,.legacy .psec,.legacy .pp-game,.legacy .today-rec,.legacy .team-hero,.legacy .mcard){border:1px solid #0000;border-radius:12px;background:linear-gradient(#0C0E14,#0C0E14) padding-box,linear-gradient(135deg,#FF5FA266,#8C7BFF55 40%,#22D3EE33) border-box;box-shadow:0 20px 40px -28px #000}
+html[data-theme=huly] .gc.pick{background:linear-gradient(#0C0E14,#0C0E14) padding-box,linear-gradient(135deg,#FF5FA2,#8C7BFF) border-box;box-shadow:0 0 34px -14px #FF5FA2aa}
+html[data-theme=huly] .gc.watching{background:linear-gradient(#0C0E14,#0C0E14) padding-box,linear-gradient(135deg,#FFB547,#FF5FA2) border-box}
+html[data-theme=huly] .stack{gap:8px}
+html[data-theme=huly] .bd{padding:10px 12px 12px;gap:9px}
+html[data-theme=huly] .ban{padding:10px 12px}
+html[data-theme=huly] .lgw{width:40px;height:40px}
+html[data-theme=huly] .lgw img{width:28px;height:28px}
+html[data-theme=huly] .mid .sc{font-size:32px}
+html[data-theme=huly] .pk{background:#0F1119;box-shadow:inset 0 0 0 1px #232838;border-radius:10px;padding:10px}
+html[data-theme=huly] .pkl>b{font-size:18px}
+html[data-theme=huly] .seg{background:#0C0E14;box-shadow:inset 0 0 0 1px #1A1E2A;border-radius:10px}
+html[data-theme=huly] .seg button{border-radius:7px;font-size:12px}
+html[data-theme=huly] .seg button[aria-pressed=true]{background:linear-gradient(135deg,#FF5FA233,#8C7BFF33);box-shadow:inset 0 0 0 1px #8C7BFF77;color:#fff}
+html[data-theme=huly] .chip{border-radius:8px;background:#13161F;box-shadow:inset 0 0 0 1px #232838}
+html[data-theme=huly] .chip[aria-pressed=true]{background:#8C7BFF;color:#07080C}
+html[data-theme=huly] :is(.inp,.sel,.tog){border-radius:8px;background:#13161F;box-shadow:inset 0 0 0 1px #232838}
+html[data-theme=huly] .trk .f{background:linear-gradient(90deg,#22D3EE,#2BE4A0)!important}
+html[data-theme=huly] .tb button[aria-pressed=true] svg{color:#FF5FA2}
+
+/* ===== Prism (Chutes): black, lots of room, multicolour gradient headline, spinning 3D cube ===== */
+html[data-theme=chutes]{--bg:#000;--s1:#0A0A0A;--s2:#141414;--s3:#262626;--line:#1A1A1A;--tx:#FAFAFA;--soft:#8A8A8A;--dim:#555;
+  --grn:#4ADE80;--red:#F87171;--amb:#FBBF24;--ice:#60A5FA;--beak:#F472B6;--hf:'Syne',system-ui,sans-serif}
+html[data-theme=chutes] body{font-family:'Outfit',system-ui,sans-serif}
+html[data-theme=chutes] .hd{background:#000000d9}
+html[data-theme=chutes] .tb{background:#000000f0;border-top:1px solid #1A1A1A}
+html[data-theme=chutes] .lt h1{font-family:var(--hf);font-weight:800;font-size:40px;letter-spacing:-1.2px;line-height:1;max-width:72%;
+  background:linear-gradient(95deg,#F472B6,#FBBF24 35%,#4ADE80 60%,#60A5FA 85%);-webkit-background-clip:text;background-clip:text;color:transparent}
+html[data-theme=chutes] :is(.sh h2,.pgh h3,.mid .sc,.pkl>b,.pke b,.tl b){font-family:var(--hf);font-weight:800}
+html[data-theme=chutes] .dk.cube{display:block;position:absolute;right:30px;top:26px;width:64px;height:64px;perspective:420px}
+.cube .c3{position:relative;width:64px;height:64px;transform-style:preserve-3d;animation:spin 14s linear infinite}
+.cube .c3 i{position:absolute;inset:0;border:1px solid #ffffff40;background:linear-gradient(135deg,#F472B655,#60A5FA55);box-shadow:0 0 24px #60A5FA44 inset}
+.cube .c3 i:nth-child(1){transform:translateZ(32px)}.cube .c3 i:nth-child(2){transform:rotateY(180deg) translateZ(32px)}
+.cube .c3 i:nth-child(3){transform:rotateY(90deg) translateZ(32px);background:linear-gradient(135deg,#FBBF2455,#4ADE8055)}.cube .c3 i:nth-child(4){transform:rotateY(-90deg) translateZ(32px);background:linear-gradient(135deg,#FBBF2455,#4ADE8055)}
+.cube .c3 i:nth-child(5){transform:rotateX(90deg) translateZ(32px)}.cube .c3 i:nth-child(6){transform:rotateX(-90deg) translateZ(32px)}
+.cube::after{content:"";position:absolute;left:50%;top:100%;width:140px;height:40px;margin:14px 0 0 -70px;background:radial-gradient(closest-side,#60A5FA44,#0000)}
+@keyframes spin{from{transform:rotateX(-22deg) rotateY(0)}to{transform:rotateX(-22deg) rotateY(360deg)}}
+html[data-theme=chutes] .stack{gap:22px}
+html[data-theme=chutes] .bd{padding:18px 18px 20px;gap:16px}
+html[data-theme=chutes] .sh{padding:36px 18px 14px}
+html[data-theme=chutes] :is(.gc,.box,.pl,.sb,.tl,.empty,.legacy .panel,.legacy .stat,.legacy .recbar,.legacy .psec,.legacy .pp-game,.legacy .today-rec,.legacy .team-hero,.legacy .mcard){background:#0A0A0A;border-radius:16px;border-top:2px solid #0000;background:linear-gradient(#0A0A0A,#0A0A0A) padding-box,linear-gradient(90deg,#F472B6,#FBBF24,#4ADE80,#60A5FA) border-box;box-shadow:0 0 0 1px #1A1A1A}
+html[data-theme=chutes] .gc.pick{box-shadow:0 0 0 1px #F472B6,0 0 40px -16px #F472B6}
+html[data-theme=chutes] .gc.watching{box-shadow:0 0 0 1px #FBBF24,0 0 40px -16px #FBBF24}
+html[data-theme=chutes] .pk{background:#000;box-shadow:inset 0 0 0 1px #262626;border-radius:12px}
+html[data-theme=chutes] .seg{background:none;gap:6px}
+html[data-theme=chutes] .seg button{border:1px solid #262626;border-radius:999px}
+html[data-theme=chutes] .seg button[aria-pressed=true],html[data-theme=chutes] .chip[aria-pressed=true]{background:#FAFAFA;color:#000;border-color:#FAFAFA}
+html[data-theme=chutes] .chip{background:#000;box-shadow:inset 0 0 0 1px #262626}
+
+/* ===== Doodle (Critter): beige, hand-drawn wobbly cards, handwriting headings, sketched penguin ===== */
+html[data-theme=critter]{color-scheme:light;--bg:#F3EBDD;--s1:#FFFBF3;--s2:#F7EFE1;--s3:#E7DAC4;--line:#E9DDC9;--tx:#3B2F2A;--soft:#7C6A5C;--dim:#B5A390;
+  --grn:#3D8B4F;--red:#C0483D;--amb:#A86A12;--ice:#3D6FB0;--beak:#E07A3A;--hf:'Caveat',cursive;--gapbg:#E07A3A26;--gaptx:#B5552A}
+html[data-theme=critter] body{font-family:'Nunito',system-ui,sans-serif;background:#F3EBDD radial-gradient(#3B2F2A10 1px,#0000 1.4px) 0 0/22px 22px}
+html[data-theme=critter] .hd{background:#F3EBDDee;border-bottom:2px dashed #3B2F2A55}
+html[data-theme=critter] .tb{background:#FFFBF3f2;border-top:2px dashed #3B2F2A55}
+html[data-theme=critter] .lt{text-align:center}
+html[data-theme=critter] .lt h1{font-family:var(--hf);font-weight:700;font-size:50px;line-height:.95;letter-spacing:0}
+html[data-theme=critter] .lt h1::after{content:"";display:block;width:150px;height:10px;margin:4px auto 0;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 150 10'%3E%3Cpath d='M2 6 C30 1 50 9 75 5 S120 2 148 6' fill='none' stroke='%23E07A3A' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E") center/contain no-repeat}
+html[data-theme=critter] :is(.sh h2,.pgh h3){font-family:var(--hf);font-weight:700;font-size:28px}
+html[data-theme=critter] .pgh h3{font-size:24px}
+html[data-theme=critter] :is(.mid .sc,.pkl>b,.pke b,.tl b){font-family:var(--hf);font-weight:700;letter-spacing:0}
+html[data-theme=critter] .pkl>b{font-size:28px}
+html[data-theme=critter] .mid .sc{font-size:46px}
+html[data-theme=critter] .dk.doodle{display:block;position:absolute;inset:0}
+.doodle svg{position:absolute}
+.doodle .pg{left:14px;top:16px;width:60px;height:72px;transform:rotate(-8deg)}
+.doodle .st{right:20px;top:22px;width:60px;height:60px}
+html[data-theme=critter] :is(.gc,.box,.pl,.sb,.tl,.empty,.legacy .panel,.legacy .stat,.legacy .recbar,.legacy .psec,.legacy .pp-game,.legacy .today-rec,.legacy .team-hero,.legacy .mcard){background:#FFFBF3;border:2px solid #3B2F2A;border-radius:22px 14px 24px 12px/14px 24px 12px 22px;box-shadow:3px 4px 0 #3B2F2A22}
+html[data-theme=critter] .stack>.gc:nth-child(odd){transform:rotate(-.35deg)}
+html[data-theme=critter] .stack>.gc:nth-child(even){transform:rotate(.35deg)}
+html[data-theme=critter] .gc.pick{box-shadow:4px 5px 0 #E07A3A}
+html[data-theme=critter] .gc.watching{box-shadow:4px 5px 0 #E3B341}
+html[data-theme=critter] .ban{border-bottom:2px solid #3B2F2A}
+html[data-theme=critter] .pk{background:#FFF6E6;border:1.5px dashed #3B2F2A88;box-shadow:none;border-radius:14px 10px 16px 9px}
+html[data-theme=critter] .seg{background:none;gap:8px;justify-content:center;flex-wrap:wrap}
+html[data-theme=critter] .seg button,html[data-theme=critter] .chip{flex:0 0 auto;background:#FFFBF3;border:2px solid #3B2F2A;border-radius:16px 10px 14px 11px;color:#3B2F2A}
+html[data-theme=critter] .seg button[aria-pressed=true],html[data-theme=critter] .chip[aria-pressed=true],html[data-theme=critter] .legacy .chip.on{background:#3B2F2A;color:#FFFBF3}
+html[data-theme=critter] :is(.inp,.sel,.tog){background:#FFFBF3;border:2px solid #3B2F2A;border-radius:14px 10px 16px 11px}
+html[data-theme=critter] .trk{border:1.5px solid #3B2F2A;height:10px}
+html[data-theme=critter] :is(.rc.W,.pill.ok,.legacy .res.W){background:#DCEFD8}html[data-theme=critter] :is(.rc.L,.legacy .res.L){background:#F6DCD4}
+html[data-theme=critter] .tags span{background:#F7EFE1;border:1.5px dashed #3B2F2A66;color:var(--soft)}
+html:is([data-theme=blended],[data-theme=critter]) .legacy .chart polyline[stroke="#f2c84b"]{stroke:#C98A00}
+html:is([data-theme=blended],[data-theme=critter]) .legacy .chart polyline[stroke="#7be08f"]{stroke:#1E8A5A}
+html:is([data-theme=blended],[data-theme=critter]) .legacy .chart polyline[stroke="#7cc4ff"]{stroke:#3D6FB0}
 /* theme switch button */
 .thm{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;padding:6px 10px;border-radius:999px;background:var(--s2);color:var(--tx)}
 html[data-theme=sticker] .thm{background:#fff;border:2px solid var(--ink);box-shadow:2px 2px 0 var(--ink)}
@@ -557,6 +682,11 @@ html[data-theme=sticker] .thm{background:#fff;border:2px solid var(--ink);box-sh
     <div class="dk dune"><span class="sun"></span><span class="shd"></span>
       <svg class="fly" viewBox="0 0 24 24"><path d="M12 3c-4.2 0-6.8 3.3-6.8 8.8 0 4.8 2.7 8.2 6.8 8.2s6.8-3.4 6.8-8.2C18.8 6.3 16.2 3 12 3Z" fill="#1B1B22"/><ellipse cx="12" cy="14" rx="4.1" ry="5.4" fill="#fff"/><circle cx="9.9" cy="8.4" r="1.05" fill="#fff"/><circle cx="14.1" cy="8.4" r="1.05" fill="#fff"/><path d="M10.5 10.4h3L12 12.6Z" fill="#F2701E"/><path d="M8 20.4l-2 1.4M16 20.4l2 1.4" stroke="#F2701E" stroke-width="1.6" stroke-linecap="round"/></svg>
       <svg class="sand" viewBox="0 0 400 70" preserveAspectRatio="none"><path d="M0 46 C90 22 170 60 260 38 C320 24 370 34 400 40 V70 H0Z" fill="#EFCFA8" opacity=".8"/><path d="M0 60 C110 40 210 70 400 52 V70 H0Z" fill="#F3E3CF"/></svg></div>
+    <div class="dk hz"><span class="sun"></span><svg viewBox="0 0 400 64" preserveAspectRatio="none"><path d="M0 40 C70 14 140 26 210 34 C280 42 340 18 400 26 V64 H0Z" fill="#C8E8D6"/><path d="M0 52 C90 34 180 58 270 46 C330 38 370 44 400 48 V64 H0Z" fill="#F4F1FA"/></svg></div>
+    <div class="dk beam"></div>
+    <div class="dk cube"><div class="c3"><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+    <div class="dk doodle"><svg class="pg" viewBox="0 0 60 72" fill="none" stroke="#3B2F2A" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M30 4 C14 5 8 22 9 40 C10 58 19 68 30 68 C42 68 51 58 51 40 C52 22 45 5 30 4Z"/><path d="M30 22 C21 23 18 34 18 44 C18 55 23 61 30 61 C37 61 42 55 42 44 C42 34 39 23 30 22Z" fill="#FFFBF3"/><circle cx="24" cy="15" r="1.6" fill="#3B2F2A"/><circle cx="36" cy="15" r="1.6" fill="#3B2F2A"/><path d="M26 20 L30 25 L34 20Z" fill="#E07A3A" stroke="#E07A3A"/><path d="M9 38 C3 42 2 48 4 52 M51 38 C57 42 58 48 56 52"/><path d="M22 68 L17 71 M38 68 L43 71" stroke="#E07A3A"/></svg>
+      <svg class="st" viewBox="0 0 60 60" fill="none" stroke="#E07A3A" stroke-width="2.2" stroke-linecap="round"><path d="M18 10 L20 18 L28 20 L20 22 L18 30 L16 22 L8 20 L16 18Z"/><path d="M44 30 L45 35 L50 36 L45 37 L44 42 L43 37 L38 36 L43 35Z" stroke="#3D6FB0"/><path d="M30 48 c4 -4 8 4 12 0 s8 4 12 0" stroke="#3B2F2A"/></svg></div>
   </div><h1 id="b-ttl">Tonight's board</h1><p id="b-dte"></p></div>
   <div class="seg" id="b-seg" role="group" aria-label="Section"></div>
   <main id="b-main"><p class="empty">Loading…</p></main>
@@ -933,10 +1063,10 @@ document.addEventListener('input', e => {
   const h1 = where(location.hash).sub === 'h1'; (h1 ? BU.h1 : BU.cbb).q = e.target.value;
   document.getElementById('b-cards').innerHTML = cbbCards(h1);     // redraw the cards only, so the box keeps focus
 });
-const THEMES = [['sticker', 'Sticker'], ['night', 'Night'], ['glow', 'Glow'], ['sky', 'Sky'], ['giga', 'Peak'], ['collider', 'Dune'], ['tavus', 'Retro']];
+const THEMES = [['sticker', 'Sticker'], ['night', 'Night'], ['glow', 'Glow'], ['sky', 'Sky'], ['giga', 'Peak'], ['collider', 'Dune'], ['tavus', 'Retro'], ['blended', 'Horizon'], ['huly', 'Neon'], ['chutes', 'Prism'], ['critter', 'Doodle']];
 const setTheme = k => { document.documentElement.dataset.theme = k; try { localStorage.setItem('bp-theme', k); } catch (e) {}
   document.getElementById('b-thmn').textContent = (THEMES.find(t => t[0] === k) || THEMES[0])[1];
-  document.querySelector('meta[name=theme-color]').content = {sticker:'#EAF4FB', night:'#000000', glow:'#05060A', sky:'#BCDDFF', giga:'#BFCEDC', collider:'#F6B98C', tavus:'#EFEDE6'}[k] || '#000'; };
+  document.querySelector('meta[name=theme-color]').content = {sticker:'#EAF4FB', night:'#000000', glow:'#05060A', sky:'#BCDDFF', giga:'#BFCEDC', collider:'#F6B98C', tavus:'#EFEDE6', blended:'#D9D3FF', huly:'#07080C', chutes:'#000000', critter:'#F3EBDD'}[k] || '#000'; };
 setTheme(document.documentElement.dataset.theme || 'sticker');
 document.getElementById('b-thm').onclick = () => { const i = THEMES.findIndex(t => t[0] === document.documentElement.dataset.theme); setTheme(THEMES[(i + 1) % THEMES.length][0]); };
 fetch('colors.json', {cache:'no-cache'}).then(r => r.ok ? r.json() : null).then(c => { if (c) { COL = c; if (ready()) render(true); } }).catch(() => {});
