@@ -658,6 +658,23 @@ html:is([data-theme=blended],[data-theme=critter]) .legacy .chart polyline[strok
 html:is([data-theme=blended],[data-theme=critter]) .legacy .chart polyline[stroke="#7be08f"]{stroke:#1E8A5A}
 html:is([data-theme=blended],[data-theme=critter]) .legacy .chart polyline[stroke="#7cc4ff"]{stroke:#3D6FB0}
 
+
+/* sport tabs at the top (Dec 16 2026: user couldn't find the bottom bar) */
+.tb{position:sticky;top:var(--hdh,52px);bottom:auto;left:auto;right:auto;z-index:5;padding:8px 14px 8px;border-top:0;border-bottom:1px solid var(--line);background:inherit}
+.tb div{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;max-width:none}
+.tb button{flex-direction:row;justify-content:center;gap:7px;padding:9px 0;border-radius:12px;font-size:14px;font-weight:700;color:var(--soft);background:var(--s2)}
+.tb button svg{width:18px;height:18px}
+.tb button[aria-pressed=true]{background:var(--tx);color:var(--bg)}
+.tb button[aria-pressed=true] svg{color:inherit!important;filter:none!important}
+html[data-theme=sticker] .tb button{background:#fff;border:2px solid var(--ink);color:var(--ink)}
+html[data-theme=sticker] .tb button[aria-pressed=true]{background:var(--ink);color:#fff}
+html:is([data-theme=summit],[data-theme=tavus]) .tb button{background:#fff;border:1.5px solid var(--tx);border-radius:8px;color:var(--tx)}
+html[data-theme=terminal] .tb button{background:#15181D;border:1.5px solid #3A414D;border-radius:8px;color:#C9D0DA}
+html:is([data-theme=summit],[data-theme=tavus],[data-theme=sticker]) .tb button[aria-pressed=true]{background:var(--tx);color:#fff}
+html[data-theme=terminal] .tb button[aria-pressed=true]{background:#E9EDF2;color:#0D0F12}
+.app{padding-bottom:calc(var(--safeb) + 40px)}
+.tb .seg{margin:8px 0 0}
+.tb{background:var(--bg)}
 /* rating panel (design review, Dec 16 2026) */
 .rbtn{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:800;padding:6px 11px;border-radius:999px;background:#FF9F0A;color:#000}
 .rsheet{position:fixed;left:0;right:0;bottom:0;z-index:20;max-width:600px;margin:0 auto;background:#16161A;color:#F5F5F7;border-radius:22px 22px 0 0;box-shadow:0 -16px 40px #0009;
@@ -752,6 +769,7 @@ html[data-theme=sticker] .thm{background:#fff;border:2px solid var(--ink);box-sh
     <div class="wm"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="7" fill="#64D2FF"/><path d="M12 4c-4 0-6.5 3.2-6.5 8.4 0 4.6 2.6 7.6 6.5 7.6s6.5-3 6.5-7.6C18.5 7.2 16 4 12 4Z" fill="#000"/><ellipse cx="12" cy="14" rx="3.9" ry="5" fill="#fff"/><circle cx="10" cy="8.8" r="1" fill="#fff"/><circle cx="14" cy="8.8" r="1" fill="#fff"/><path d="M10.6 10.6h2.8L12 12.6Z" fill="#FF9F0A"/></svg><span id="b-brand">Bet Penguin</span> <span class="tagb">BETA</span></div>
     <button class="thm" id="b-thm" aria-label="Change look"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="8.5" cy="10" r="1.3" fill="currentColor"/><circle cx="12" cy="7.5" r="1.3" fill="currentColor"/><circle cx="15.5" cy="10" r="1.3" fill="currentColor"/><path d="M12 21a3 3 0 0 1 0-6h2"/></svg><span id="b-thmn"></span></button><span class="upd" id="b-upd" hidden></span><button class="rbtn" id="b-rate" aria-label="Rate this look">★ Rate</button>
   </header>
+  <nav class="tb" aria-label="Sport"><div id="b-tabs"></div><div class="seg" id="b-seg" role="group" aria-label="Section"></div></nav>
   <div class="lt"><div class="deco" aria-hidden="true">
     <svg class="dk peak" viewBox="0 0 400 120" preserveAspectRatio="none"><defs><linearGradient id="mist" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff" stop-opacity=".55"/></linearGradient></defs>
       <path d="M0 70 L38 44 L70 60 L118 22 L160 54 L212 16 L262 50 L300 34 L352 58 L400 38 V120 H0Z" fill="#AFC1D2" opacity=".75"/>
@@ -768,7 +786,6 @@ html[data-theme=sticker] .thm{background:#fff;border:2px solid var(--ink);box-sh
     <div class="dk doodle"><svg class="pg" viewBox="0 0 60 72" fill="none" stroke="#3B2F2A" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M30 4 C14 5 8 22 9 40 C10 58 19 68 30 68 C42 68 51 58 51 40 C52 22 45 5 30 4Z"/><path d="M30 22 C21 23 18 34 18 44 C18 55 23 61 30 61 C37 61 42 55 42 44 C42 34 39 23 30 22Z" fill="#FFFBF3"/><circle cx="24" cy="15" r="1.6" fill="#3B2F2A"/><circle cx="36" cy="15" r="1.6" fill="#3B2F2A"/><path d="M26 20 L30 25 L34 20Z" fill="#E07A3A" stroke="#E07A3A"/><path d="M9 38 C3 42 2 48 4 52 M51 38 C57 42 58 48 56 52"/><path d="M22 68 L17 71 M38 68 L43 71" stroke="#E07A3A"/></svg>
       <svg class="st" viewBox="0 0 60 60" fill="none" stroke="#E07A3A" stroke-width="2.2" stroke-linecap="round"><path d="M18 10 L20 18 L28 20 L20 22 L18 30 L16 22 L8 20 L16 18Z"/><path d="M44 30 L45 35 L50 36 L45 37 L44 42 L43 37 L38 36 L43 35Z" stroke="#3D6FB0"/><path d="M30 48 c4 -4 8 4 12 0 s8 4 12 0" stroke="#3B2F2A"/></svg></div>
   </div><h1 id="b-ttl">Tonight's board</h1><p id="b-dte"></p></div>
-  <div class="seg" id="b-seg" role="group" aria-label="Section"></div>
   <main id="b-main"><p class="empty">Loading…</p></main>
   <main id="app" class="legacy" hidden></main>
 </div>
@@ -778,7 +795,7 @@ html[data-theme=sticker] .thm{background:#fff;border:2px solid var(--ink);box-sh
   <div class="rs-tags" id="rs-tags"></div>
   <textarea class="rs-note" id="rs-note" placeholder="Anything to keep or kill? (optional)"></textarea>
   <div class="rs-foot"><span id="rs-done"></span><button class="g" data-rs="close">Close</button><button data-rs="copy" id="rs-copy">Copy results</button></div></div>
-<nav class="tb" aria-label="Sport"><div id="b-tabs"></div></nav>
+
 
 <script src="../app.js"></script>
 <script>
@@ -1188,6 +1205,8 @@ RS.addEventListener('click', e => {
 document.getElementById('rs-note').addEventListener('input', e => { const v = e.target.value; rsSet(m => ({...m, note: v})); });
 // ?look=<key> opens a given look (handy for links)
 try { const q = new URLSearchParams(location.search).get('look'); if (q && THEMES.some(t => t[0] === q)) setTheme(q); } catch (e) {}
+const hdH = () => document.documentElement.style.setProperty('--hdh', document.querySelector('.hd').offsetHeight + 'px');
+hdH(); addEventListener('resize', hdH);
 fetch('colors.json', {cache:'no-cache'}).then(r => r.ok ? r.json() : null).then(c => { if (c) { COL = c; if (ready()) render(true); } }).catch(() => {});
 render(false);
 }
