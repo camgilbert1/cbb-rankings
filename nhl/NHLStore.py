@@ -25,7 +25,7 @@ VOLUME = '/Volumes/workspace/default/nhl_data'
 # v4.5 (Dec 15 2026): + close-game xG share and short-term form (NHLRatings.close_form).
 # v4.6 (Dec 15 2026): moneyline picks need 1%+ value on the blend instead of 3% (NHLPredict.EV_MIN_ML).
 # v4.7 (Dec 2026): player impact ratings from shift data in the goals model, lineup chaos in the over/under fit.
-MODEL_VERSION = 'v4.7'
+MODEL_VERSION = 'v4.8'
 FILES = ['games.parquet', 'shots.parquet', 'goalies.parquet', 'shot_xg.parquet', 'skaters.parquet', 'lines.parquet',
          'goalie_starters_log.parquet', 'onice.parquet', 'xg_model_20262027.json',
          'predictions.parquet', 'predictions_log.parquet', 'picks.parquet', 'updated.json', 'reg_odds.parquet', 'power.parquet',

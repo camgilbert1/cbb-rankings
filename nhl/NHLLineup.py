@@ -181,9 +181,22 @@ def _relative(L):
     return L
 
 
+# v4.8 (Dec 17 2026): each player removed from the last lineup (ESPN Out / IR) is replaced by a replacement-level
+# skater of his position = average value of a skater new to his team's lineup (2022-23 newcomers: 1,732 F, 1,178 D).
+# Training uses who actually dressed, where the call-up's value offsets the missing player; removing with no
+# replacement made live lineups too weak (live 50 games: served rel_v_prod -0.113 vs -0.016 for who dressed) and
+# leaned totals under. Replay 2023-24..2026-27, model trained on real lineups: goal deviance real 1.0655 / remove
+# 1.0711 / fill 1.0671; expected goals for teams missing 3+ players 9.8% low -> 3.2% low (real lineups 2.3%).
+REPLACEMENT = {'F': {'v_prod': 0.3177, 'v_tg': 0.0064, 'v_on': -0.0025, 'v_pp': 0.0991, 'v_pk': 0.0601,
+                     'p_off': -0.0003, 'p_def': -0.0002},
+               'D': {'v_prod': 0.1885, 'v_tg': -0.1072, 'v_on': -0.0033, 'v_pp': 0.0632, 'v_pk': 0.1197,
+                     'p_off': -0.0030, 'p_def': 0.0010}}
+
+
 def upcoming_features(up, out_players=()):
-    """Tonight's rows: each team's last lineup minus players listed out (ESPN injuries), valued with every game so
-    far. up: game_id, game_date, home_id, away_id. Returns game_id, team_id, rel_v_prod, rel_v_tg."""
+    """Tonight's rows: each team's last lineup minus players listed out (ESPN injuries), each replaced by a
+    replacement-level skater of his position (v4.8), valued with every game so far.
+    up: game_id, game_date, home_id, away_id. Returns game_id, team_id, rel_v_prod, rel_v_tg, ..."""
     s = _load()
     d = _decayed(s, ['one', 'toi', 'prod', 'tg'], include_current=True)
     vp, vt = _value(s, d)
@@ -202,18 +215,20 @@ def upcoming_features(up, out_players=()):
     for _, g in up.iterrows():
         for team in (g['home_id'], g['away_id']):
             last_gid = s[s['team_id'] == team]['game_id'].max()
-            lineup = s[(s['team_id'] == team) & (s['game_id'] == last_gid)]['player_id']
-            lineup = [p for p in lineup if p not in out_players]
+            last = s[(s['team_id'] == team) & (s['game_id'] == last_gid)]
+            lineup = [p for p in last['player_id'] if p not in out_players]
+            gone = last[last['player_id'].isin(out_players)]['pos']
+            fill = pd.DataFrame([REPLACEMENT[p] for p in gone], columns=VALUES + PLAYER).sum()   # v4.8: one per removed player
             v = cur.reindex(lineup).fillna(0).sum()
             rows.append({'game_id': g['game_id'], 'team_id': team, 'game_date': g['game_date'],
-                         'v_prod': v['v_prod'], 'v_tg': v['v_tg'],
-                         **cur_on.reindex(lineup).fillna(0).sum().to_dict(),
-                         **cur_p.reindex(lineup).fillna(0).sum().to_dict(),
-                         'n_dressed': len(lineup)})
+                         'v_prod': v['v_prod'] + fill['v_prod'], 'v_tg': v['v_tg'] + fill['v_tg'],
+                         **(cur_on.reindex(lineup).fillna(0).sum() + fill[['v_on', 'v_pp', 'v_pk']]).to_dict(),
+                         **(cur_p.reindex(lineup).fillna(0).sum() + fill[PLAYER]).to_dict(),
+                         'n_dressed': len(lineup), 'n_filled': len(gone)})
     tonight = pd.DataFrame(rows)
-    both = _relative(pd.concat([L, tonight.drop(columns=['n_dressed'] + PLAYER)], ignore_index=True))
+    both = _relative(pd.concat([L, tonight.drop(columns=['n_dressed', 'n_filled'] + PLAYER)], ignore_index=True))
     res = both[both['game_id'].isin(up['game_id'])][['game_id', 'team_id'] + ['rel_' + v for v in VALUES]]
-    return res.merge(tonight[['game_id', 'team_id', 'n_dressed'] + PLAYER], on=['game_id', 'team_id'])
+    return res.merge(tonight[['game_id', 'team_id', 'n_dressed', 'n_filled'] + PLAYER], on=['game_id', 'team_id'])
 
 
 INJURIES = 'https://site.api.espn.com/apis/site/v2/sports/hockey/nhl/injuries'
