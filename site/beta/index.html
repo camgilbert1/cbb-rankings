@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title>Bet Penguin beta</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=DM+Mono:wght@500&family=Instrument+Serif:ital@0;1&family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=DM+Mono:wght@500&family=Instrument+Serif:ital@0;1&family=Space+Grotesk:wght@500;700&family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Anton&family=Pixelify+Sans:wght@500;700&family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
 <!-- Beta redesign (Dec 16 2026). Runs the live site's own app.js for data, pick logic, live scores and the
      Results / Team Ratings / Props pages, and draws Home, Games, 1H, NHL Games and Power itself.
      Team colours: colors.json (ESPN primary / alternate). -->
@@ -446,6 +446,92 @@ html[data-theme=sky] .legacy .chart polyline[stroke="#7cc4ff"]{stroke:#4B5BDC}
 html[data-theme=sky] .legacy .res.W{background:#D6F3E3}html[data-theme=sky] .legacy .res.L{background:#FADCE1}
 html[data-theme=sky] .legacy .chip.on{background:var(--tx);color:#fff}
 
+
+/* hero decorations for Peak / Dune (hidden in other looks) */
+.lt{position:relative;isolation:isolate}
+.deco{position:absolute;inset:0 -0px 0 0;pointer-events:none;z-index:-1;overflow:hidden}
+.dk{display:none}
+html:is([data-theme=giga],[data-theme=collider],[data-theme=tavus]) .lt{padding:30px 18px 54px;min-height:150px}
+
+/* ===== Peak (Giga): misty layered mountains, serif headline, quiet white cards ===== */
+html[data-theme=giga]{color-scheme:light;--bg:#E9EFF4;--s1:#FFFFFF;--s2:#F2F5F8;--s3:#DCE4EC;--line:#E3E9EF;--tx:#16222E;--soft:#5B6B7B;--dim:#9AA7B4;
+  --grn:#1E7F55;--red:#C23B3B;--amb:#A9690A;--ice:#2E6DB4;--beak:#D9652B;--hf:'Fraunces',Georgia,serif;--gapbg:#2E6DB41a;--gaptx:#2E6DB4}
+html[data-theme=giga] body{background:linear-gradient(180deg,#BFCEDC 0,#DDE6EE 260px,#EEF1F2 600px,#F4F1EC 100%)}
+html[data-theme=giga] .hd{background:#BFCEDCcc}
+html[data-theme=giga] .tb{background:#F7F8F8ee;border-top:1px solid #DCE4EC}
+html[data-theme=giga] .dk.peak{display:block;position:absolute;left:0;right:0;bottom:0;width:100%;height:118px}
+html[data-theme=giga] .lt h1{font-family:var(--hf);font-weight:600;font-size:42px;letter-spacing:-1.2px;line-height:1.02}
+html[data-theme=giga] .lt p{color:#3E5164}
+html[data-theme=giga] :is(.sh h2,.pgh h3,.mid .sc,.pkl>b){font-family:var(--hf);font-weight:600;letter-spacing:-.4px}
+html[data-theme=giga] :is(.gc,.box,.pl,.sb,.tl,.empty,.legacy .panel,.legacy .stat,.legacy .recbar,.legacy .psec,.legacy .pp-game,.legacy .today-rec,.legacy .team-hero,.legacy .mcard){background:#fff;border-radius:16px;box-shadow:0 0 0 1px #DDE5EC,0 14px 30px -20px #16222E66}
+html[data-theme=giga] .gc.pick{box-shadow:0 0 0 1.5px #D9652B99,0 14px 30px -18px #D9652B77}
+html[data-theme=giga] .gc.watching{box-shadow:0 0 0 1.5px #E0A43A99,0 14px 30px -18px #E0A43A66}
+html[data-theme=giga] .pk{background:#F7F9FB;box-shadow:inset 0 0 0 1px #E3E9EF}
+html[data-theme=giga] .seg{background:#ffffffb0}
+html[data-theme=giga] .seg button[aria-pressed=true],html[data-theme=giga] .chip[aria-pressed=true],html[data-theme=giga] .legacy .chip.on{background:var(--tx);color:#fff}
+html[data-theme=giga] .chip{background:#fff;box-shadow:0 0 0 1px #DCE4EC}
+html[data-theme=giga] :is(.rc.W,.pill.ok,.legacy .res.W){background:#DDF2E7}html[data-theme=giga] :is(.rc.L,.legacy .res.L){background:#F8DEDE}
+html[data-theme=giga] .tags span{background:#F2F5F8}
+
+/* ===== Dune (Collider): warm desert sky, sun, floating penguin, huge condensed headline ===== */
+html[data-theme=collider]{color-scheme:light;--bg:#F3E3CF;--s1:#FFF8EE;--s2:#F8EBDA;--s3:#EBD4B8;--line:#EEDDC6;--tx:#2B1A10;--soft:#7A5B45;--dim:#B39478;
+  --grn:#2F7D3A;--red:#B5372A;--amb:#A35B00;--ice:#B6512A;--beak:#D2552A;--hf:'Anton',Impact,sans-serif;--gapbg:#D2552A22;--gaptx:#B5372A}
+html[data-theme=collider] body{background:linear-gradient(180deg,#F6B98C 0,#F7D3AE 240px,#F3E3CF 520px,#F1DEC6 100%)}
+html[data-theme=collider] .hd{background:#F6B98Ccc}
+html[data-theme=collider] .tb{background:#FFF8EEee;border-top:1px solid #EBD4B8}
+html[data-theme=collider] .dk.dune{display:block;position:absolute;inset:0}
+.dune .sun{position:absolute;right:18px;top:14px;width:84px;height:84px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#FFE7C2,#F59A5B 70%);box-shadow:0 0 60px 10px #FFB27755}
+.dune .fly{position:absolute;right:52px;top:34px;width:46px;height:46px;animation:bob 3.6s ease-in-out infinite;filter:drop-shadow(0 10px 8px #7A3E1A44)}
+.dune .shd{position:absolute;right:56px;bottom:30px;width:38px;height:8px;border-radius:50%;background:#7A3E1A33;animation:shd 3.6s ease-in-out infinite}
+.dune svg.sand{position:absolute;left:0;right:0;bottom:0;width:100%;height:70px}
+@keyframes bob{0%,100%{transform:translateY(0) rotate(-6deg)}50%{transform:translateY(-12px) rotate(4deg)}}
+@keyframes shd{0%,100%{transform:scaleX(1);opacity:.9}50%{transform:scaleX(.7);opacity:.5}}
+html[data-theme=collider] .lt h1{font-family:var(--hf);font-weight:400;font-size:50px;line-height:.95;text-transform:uppercase;letter-spacing:.3px;max-width:78%}
+html[data-theme=collider] .lt p{color:#5A3A24}
+html[data-theme=collider] :is(.sh h2,.pgh h3){font-family:var(--hf);font-weight:400;text-transform:uppercase;letter-spacing:.4px}
+html[data-theme=collider] .sh h2{font-size:24px}
+html[data-theme=collider] :is(.mid .sc,.pke b){font-family:var(--hf);font-weight:400;letter-spacing:.5px}
+html[data-theme=collider] :is(.gc,.box,.pl,.sb,.tl,.empty,.legacy .panel,.legacy .stat,.legacy .recbar,.legacy .psec,.legacy .pp-game,.legacy .today-rec,.legacy .team-hero,.legacy .mcard){background:#FFF8EE;border-radius:20px;box-shadow:0 0 0 1px #EFD9BD,0 22px 34px -22px #7A3E1A88}
+html[data-theme=collider] .gc.pick{box-shadow:0 0 0 2px #D2552A,0 22px 34px -20px #D2552A88}
+html[data-theme=collider] .gc.watching{box-shadow:0 0 0 2px #E39A2D,0 22px 34px -20px #E39A2D77}
+html[data-theme=collider] .pk{background:#FFFDF8;box-shadow:inset 0 0 0 1px #EFD9BD}
+html[data-theme=collider] .seg{background:#FFF8EE99}
+html[data-theme=collider] .seg button[aria-pressed=true],html[data-theme=collider] .chip[aria-pressed=true],html[data-theme=collider] .legacy .chip.on{background:var(--tx);color:#FFF8EE}
+html[data-theme=collider] .chip{background:#FFF8EE;box-shadow:0 0 0 1px #EBD4B8}
+html[data-theme=collider] :is(.rc.W,.pill.ok,.legacy .res.W){background:#DCEFD9}html[data-theme=collider] :is(.rc.L,.legacy .res.L){background:#F7DACF}
+html[data-theme=collider] .tags span{background:#F8EBDA;color:var(--soft)}
+
+/* ===== Retro (Tavus): paper grain, stacked retro windows, pixel headline ===== */
+html[data-theme=tavus]{color-scheme:light;--bg:#EFEDE6;--s1:#FBFAF6;--s2:#F2F0E8;--s3:#E2DED2;--line:#DEDACD;--tx:#111111;--soft:#5E5A50;--dim:#9C978A;
+  --grn:#0F8A3C;--red:#D7263D;--amb:#B86B00;--ice:#2D5BFF;--beak:#FF4FA3;--hf:'Pixelify Sans',ui-monospace,monospace;--gapbg:#2D5BFF1f;--gaptx:#2D5BFF}
+html[data-theme=tavus] body::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:4;opacity:.16;mix-blend-mode:multiply;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+html[data-theme=tavus] .hd{background:#EFEDE6ee;border-bottom:1.5px solid #111}
+html[data-theme=tavus] .tb{background:#FBFAF6f2;border-top:1.5px solid #111}
+html[data-theme=tavus] .tb button[aria-pressed=true] svg{color:var(--ice)}
+html[data-theme=tavus] .lt h1{font-family:var(--hf);font-weight:700;font-size:50px;line-height:.95;letter-spacing:-1px}
+html[data-theme=tavus] :is(.sh h2,.pgh h3,.wm,.mid .sc,.pke b,.tl b){font-family:var(--hf);font-weight:700}
+html[data-theme=tavus] :is(.gc,.box,.pl,.sb,.tl,.empty,.legacy .panel,.legacy .stat,.legacy .recbar,.legacy .psec,.legacy .pp-game,.legacy .today-rec,.legacy .team-hero,.legacy .mcard){background:#FBFAF6;border:1.5px solid #111;border-radius:10px;box-shadow:7px 7px 0 -1.5px #FBFAF6,7px 7px 0 0 #111}
+html[data-theme=tavus] :is(.gc,.pl,.sb,.legacy .panel)::before{content:"";display:block;height:20px;border-bottom:1.5px solid #111;
+  background:radial-gradient(circle,#FF4FA3 3.5px,#0000 4px) 10px 50%/14px 14px no-repeat,radial-gradient(circle,#FFB800 3.5px,#0000 4px) 24px 50%/14px 14px no-repeat,radial-gradient(circle,#2D5BFF 3.5px,#0000 4px) 38px 50%/14px 14px no-repeat,#F2F0E8}
+html[data-theme=tavus] .legacy .panel{padding-top:0}
+html[data-theme=tavus] .legacy .panel h2{padding-top:12px}
+html[data-theme=tavus] .gc.pick{box-shadow:7px 7px 0 -1.5px #FBFAF6,7px 7px 0 0 #FF4FA3}
+html[data-theme=tavus] .gc.watching{box-shadow:7px 7px 0 -1.5px #FBFAF6,7px 7px 0 0 #FFB800}
+html[data-theme=tavus] .ban{border-bottom:1.5px solid #111}
+html[data-theme=tavus] .pk{background:#fff;box-shadow:inset 0 0 0 1.5px #111;border-radius:8px}
+html[data-theme=tavus] .seg{background:none;gap:6px;padding:0}
+html[data-theme=tavus] .seg button,html[data-theme=tavus] .chip,html[data-theme=tavus] .legacy .chip{background:#FBFAF6;border:1.5px solid #111;border-radius:8px;color:#111}
+html[data-theme=tavus] .seg button[aria-pressed=true],html[data-theme=tavus] .chip[aria-pressed=true],html[data-theme=tavus] .legacy .chip.on{background:#111;color:#FBFAF6}
+html[data-theme=tavus] :is(.inp,.sel,.tog){background:#fff;border:1.5px solid #111;border-radius:8px}
+html[data-theme=tavus] .trk{border:1.5px solid #111;border-radius:2px;height:10px}
+html[data-theme=tavus] .trk .f{border-radius:0}
+html[data-theme=tavus] :is(.rc.W,.pill.ok,.legacy .res.W){background:#D4F2DE}html[data-theme=tavus] :is(.rc.L,.legacy .res.L){background:#FBD6DC}
+html[data-theme=tavus] .tags span{background:#fff;border:1px solid #111;color:#111;border-radius:6px}
+html[data-theme=tavus] .thm{background:#FBFAF6;border:1.5px solid #111;border-radius:8px}
+html:is([data-theme=giga],[data-theme=collider],[data-theme=tavus]) .legacy .chart polyline[stroke="#f2c84b"]{stroke:#C98A00}
+html:is([data-theme=giga],[data-theme=collider],[data-theme=tavus]) .legacy .chart polyline[stroke="#7be08f"]{stroke:#1E7F55}
+html:is([data-theme=giga],[data-theme=collider],[data-theme=tavus]) .legacy .chart polyline[stroke="#7cc4ff"]{stroke:#2E6DB4}
 /* theme switch button */
 .thm{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;padding:6px 10px;border-radius:999px;background:var(--s2);color:var(--tx)}
 html[data-theme=sticker] .thm{background:#fff;border:2px solid var(--ink);box-shadow:2px 2px 0 var(--ink)}
@@ -461,7 +547,17 @@ html[data-theme=sticker] .thm{background:#fff;border:2px solid var(--ink);box-sh
     <div class="wm"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="7" fill="#64D2FF"/><path d="M12 4c-4 0-6.5 3.2-6.5 8.4 0 4.6 2.6 7.6 6.5 7.6s6.5-3 6.5-7.6C18.5 7.2 16 4 12 4Z" fill="#000"/><ellipse cx="12" cy="14" rx="3.9" ry="5" fill="#fff"/><circle cx="10" cy="8.8" r="1" fill="#fff"/><circle cx="14" cy="8.8" r="1" fill="#fff"/><path d="M10.6 10.6h2.8L12 12.6Z" fill="#FF9F0A"/></svg><span id="b-brand">Bet Penguin</span> <span class="tagb">BETA</span></div>
     <button class="thm" id="b-thm" aria-label="Change look"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="8.5" cy="10" r="1.3" fill="currentColor"/><circle cx="12" cy="7.5" r="1.3" fill="currentColor"/><circle cx="15.5" cy="10" r="1.3" fill="currentColor"/><path d="M12 21a3 3 0 0 1 0-6h2"/></svg><span id="b-thmn"></span></button><span class="upd" id="b-upd" hidden></span>
   </header>
-  <div class="lt"><h1 id="b-ttl">Tonight's board</h1><p id="b-dte"></p></div>
+  <div class="lt"><div class="deco" aria-hidden="true">
+    <svg class="dk peak" viewBox="0 0 400 120" preserveAspectRatio="none"><defs><linearGradient id="mist" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff" stop-opacity=".55"/></linearGradient></defs>
+      <path d="M0 70 L38 44 L70 60 L118 22 L160 54 L212 16 L262 50 L300 34 L352 58 L400 38 V120 H0Z" fill="#AFC1D2" opacity=".75"/>
+      <path d="M118 22 L128 30 L122 31 L112 27Z M212 16 L224 26 L216 27 L204 23Z" fill="#fff" opacity=".8"/>
+      <path d="M0 92 L46 66 L92 84 L148 54 L196 82 L248 58 L298 86 L346 68 L400 84 V120 H0Z" fill="#94AABF" opacity=".85"/>
+      <rect y="40" width="400" height="80" fill="url(#mist)"/>
+      <path d="M0 112 L58 96 L118 110 L176 92 L236 108 L296 94 L356 110 L400 100 V120 H0Z" fill="#DDE6EE"/></svg>
+    <div class="dk dune"><span class="sun"></span><span class="shd"></span>
+      <svg class="fly" viewBox="0 0 24 24"><path d="M12 3c-4.2 0-6.8 3.3-6.8 8.8 0 4.8 2.7 8.2 6.8 8.2s6.8-3.4 6.8-8.2C18.8 6.3 16.2 3 12 3Z" fill="#1B1B22"/><ellipse cx="12" cy="14" rx="4.1" ry="5.4" fill="#fff"/><circle cx="9.9" cy="8.4" r="1.05" fill="#fff"/><circle cx="14.1" cy="8.4" r="1.05" fill="#fff"/><path d="M10.5 10.4h3L12 12.6Z" fill="#F2701E"/><path d="M8 20.4l-2 1.4M16 20.4l2 1.4" stroke="#F2701E" stroke-width="1.6" stroke-linecap="round"/></svg>
+      <svg class="sand" viewBox="0 0 400 70" preserveAspectRatio="none"><path d="M0 46 C90 22 170 60 260 38 C320 24 370 34 400 40 V70 H0Z" fill="#EFCFA8" opacity=".8"/><path d="M0 60 C110 40 210 70 400 52 V70 H0Z" fill="#F3E3CF"/></svg></div>
+  </div><h1 id="b-ttl">Tonight's board</h1><p id="b-dte"></p></div>
   <div class="seg" id="b-seg" role="group" aria-label="Section"></div>
   <main id="b-main"><p class="empty">Loading…</p></main>
   <main id="app" class="legacy" hidden></main>
@@ -837,10 +933,10 @@ document.addEventListener('input', e => {
   const h1 = where(location.hash).sub === 'h1'; (h1 ? BU.h1 : BU.cbb).q = e.target.value;
   document.getElementById('b-cards').innerHTML = cbbCards(h1);     // redraw the cards only, so the box keeps focus
 });
-const THEMES = [['sticker', 'Sticker'], ['night', 'Night'], ['glow', 'Glow'], ['sky', 'Sky']];
+const THEMES = [['sticker', 'Sticker'], ['night', 'Night'], ['glow', 'Glow'], ['sky', 'Sky'], ['giga', 'Peak'], ['collider', 'Dune'], ['tavus', 'Retro']];
 const setTheme = k => { document.documentElement.dataset.theme = k; try { localStorage.setItem('bp-theme', k); } catch (e) {}
   document.getElementById('b-thmn').textContent = (THEMES.find(t => t[0] === k) || THEMES[0])[1];
-  document.querySelector('meta[name=theme-color]').content = {sticker:'#EAF4FB', night:'#000000', glow:'#05060A', sky:'#BCDDFF'}[k] || '#000'; };
+  document.querySelector('meta[name=theme-color]').content = {sticker:'#EAF4FB', night:'#000000', glow:'#05060A', sky:'#BCDDFF', giga:'#BFCEDC', collider:'#F6B98C', tavus:'#EFEDE6'}[k] || '#000'; };
 setTheme(document.documentElement.dataset.theme || 'sticker');
 document.getElementById('b-thm').onclick = () => { const i = THEMES.findIndex(t => t[0] === document.documentElement.dataset.theme); setTheme(THEMES[(i + 1) % THEMES.length][0]); };
 fetch('colors.json', {cache:'no-cache'}).then(r => r.ok ? r.json() : null).then(c => { if (c) { COL = c; if (ready()) render(true); } }).catch(() => {});
