@@ -657,6 +657,28 @@ html[data-theme=critter] .tags span{background:#F7EFE1;border:1.5px dashed #3B2F
 html:is([data-theme=blended],[data-theme=critter]) .legacy .chart polyline[stroke="#f2c84b"]{stroke:#C98A00}
 html:is([data-theme=blended],[data-theme=critter]) .legacy .chart polyline[stroke="#7be08f"]{stroke:#1E8A5A}
 html:is([data-theme=blended],[data-theme=critter]) .legacy .chart polyline[stroke="#7cc4ff"]{stroke:#3D6FB0}
+
+/* rating panel (design review, Dec 16 2026) */
+.rbtn{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:800;padding:6px 11px;border-radius:999px;background:#FF9F0A;color:#000}
+.rsheet{position:fixed;left:0;right:0;bottom:0;z-index:20;max-width:600px;margin:0 auto;background:#16161A;color:#F5F5F7;border-radius:22px 22px 0 0;box-shadow:0 -16px 40px #0009;
+  padding:14px 16px calc(env(safe-area-inset-bottom) + 14px);font:14px/1.4 Inter,system-ui,sans-serif;transform:translateY(105%);transition:transform .3s cubic-bezier(.2,.8,.2,1)}
+.rsheet.on{transform:none}
+.rsheet *{font-family:inherit}
+.rs-h{display:flex;align-items:center;gap:8px}
+.rs-h b{flex:1;font-size:18px;font-weight:800}
+.rs-h small{color:#8E8E93;font-weight:600}
+.rs-nav{width:38px;height:38px;border-radius:50%;background:#2A2A2E;color:#fff;font-size:20px;display:grid;place-items:center}
+.rs-stars{display:flex;gap:6px;margin:12px 0 10px}
+.rs-stars button{font-size:30px;line-height:1;color:#3A3A40;padding:2px}
+.rs-stars button.on{color:#FFB340}
+.rs-tags{display:flex;flex-wrap:wrap;gap:6px}
+.rs-tags button{font-size:12.5px;font-weight:700;padding:7px 11px;border-radius:999px;background:#2A2A2E;color:#C7C7CC}
+.rs-tags button.on{background:#F5F5F7;color:#000}
+.rs-note{width:100%;margin-top:10px;background:#0F0F12;border:1px solid #2A2A2E;border-radius:12px;color:#F5F5F7;padding:9px 11px;font-size:14px;resize:none;height:56px}
+.rs-foot{display:flex;align-items:center;gap:8px;margin-top:10px}
+.rs-foot span{flex:1;font-size:12px;color:#8E8E93}
+.rs-foot button{font-size:13px;font-weight:800;padding:10px 14px;border-radius:12px;background:#F5F5F7;color:#000}
+.rs-foot button.g{background:#2A2A2E;color:#F5F5F7}
 /* theme switch button */
 .thm{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;padding:6px 10px;border-radius:999px;background:var(--s2);color:var(--tx)}
 html[data-theme=sticker] .thm{background:#fff;border:2px solid var(--ink);box-shadow:2px 2px 0 var(--ink)}
@@ -670,7 +692,7 @@ html[data-theme=sticker] .thm{background:#fff;border:2px solid var(--ink);box-sh
 <div class="app">
   <header class="hd">
     <div class="wm"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="7" fill="#64D2FF"/><path d="M12 4c-4 0-6.5 3.2-6.5 8.4 0 4.6 2.6 7.6 6.5 7.6s6.5-3 6.5-7.6C18.5 7.2 16 4 12 4Z" fill="#000"/><ellipse cx="12" cy="14" rx="3.9" ry="5" fill="#fff"/><circle cx="10" cy="8.8" r="1" fill="#fff"/><circle cx="14" cy="8.8" r="1" fill="#fff"/><path d="M10.6 10.6h2.8L12 12.6Z" fill="#FF9F0A"/></svg><span id="b-brand">Bet Penguin</span> <span class="tagb">BETA</span></div>
-    <button class="thm" id="b-thm" aria-label="Change look"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="8.5" cy="10" r="1.3" fill="currentColor"/><circle cx="12" cy="7.5" r="1.3" fill="currentColor"/><circle cx="15.5" cy="10" r="1.3" fill="currentColor"/><path d="M12 21a3 3 0 0 1 0-6h2"/></svg><span id="b-thmn"></span></button><span class="upd" id="b-upd" hidden></span>
+    <button class="thm" id="b-thm" aria-label="Change look"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="8.5" cy="10" r="1.3" fill="currentColor"/><circle cx="12" cy="7.5" r="1.3" fill="currentColor"/><circle cx="15.5" cy="10" r="1.3" fill="currentColor"/><path d="M12 21a3 3 0 0 1 0-6h2"/></svg><span id="b-thmn"></span></button><span class="upd" id="b-upd" hidden></span><button class="rbtn" id="b-rate" aria-label="Rate this look">★ Rate</button>
   </header>
   <div class="lt"><div class="deco" aria-hidden="true">
     <svg class="dk peak" viewBox="0 0 400 120" preserveAspectRatio="none"><defs><linearGradient id="mist" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff" stop-opacity=".55"/></linearGradient></defs>
@@ -692,6 +714,12 @@ html[data-theme=sticker] .thm{background:#fff;border:2px solid var(--ink);box-sh
   <main id="b-main"><p class="empty">Loading…</p></main>
   <main id="app" class="legacy" hidden></main>
 </div>
+<div class="rsheet" id="b-rs" role="dialog" aria-label="Rate this look">
+  <div class="rs-h"><button class="rs-nav" data-rs="prev" aria-label="Previous look">‹</button><b id="rs-name"></b><small id="rs-pos"></small><button class="rs-nav" data-rs="next" aria-label="Next look">›</button></div>
+  <div class="rs-stars" id="rs-stars"></div>
+  <div class="rs-tags" id="rs-tags"></div>
+  <textarea class="rs-note" id="rs-note" placeholder="Anything to keep or kill? (optional)"></textarea>
+  <div class="rs-foot"><span id="rs-done"></span><button class="g" data-rs="close">Close</button><button data-rs="copy" id="rs-copy">Copy results</button></div></div>
 <nav class="tb" aria-label="Sport"><div id="b-tabs"></div></nav>
 
 <script src="../app.js"></script>
@@ -1069,6 +1097,39 @@ const setTheme = k => { document.documentElement.dataset.theme = k; try { localS
   document.querySelector('meta[name=theme-color]').content = {sticker:'#EAF4FB', night:'#000000', glow:'#05060A', sky:'#BCDDFF', giga:'#BFCEDC', collider:'#F6B98C', tavus:'#EFEDE6', blended:'#D9D3FF', huly:'#07080C', chutes:'#000000', critter:'#F3EBDD'}[k] || '#000'; };
 setTheme(document.documentElement.dataset.theme || 'sticker');
 document.getElementById('b-thm').onclick = () => { const i = THEMES.findIndex(t => t[0] === document.documentElement.dataset.theme); setTheme(THEMES[(i + 1) % THEMES.length][0]); };
+
+/* rating panel: stars + tags + note per look, saved on this device; "Copy results" makes a ranked list to paste back */
+const RTAGS = ['Love it', 'Fun', 'Clean', 'Feels pro', 'Too busy', 'Hard to read', 'Bland', 'Bad colors'];
+const rload = () => { try { return JSON.parse(localStorage.getItem('bp-ratings') || '{}'); } catch (e) { return {}; } };
+const rsave = r => { try { localStorage.setItem('bp-ratings', JSON.stringify(r)); } catch (e) {} };
+const RS = document.getElementById('b-rs');
+function rsDraw(){
+  const k = document.documentElement.dataset.theme, i = THEMES.findIndex(t => t[0] === k), R = rload(), me = R[k] || {stars:0, tags:[], note:''};
+  document.getElementById('rs-name').textContent = THEMES[i][1];
+  document.getElementById('rs-pos').textContent = `${i + 1} / ${THEMES.length}`;
+  document.getElementById('rs-stars').innerHTML = [1, 2, 3, 4, 5].map(n => `<button data-star="${n}" class="${n <= me.stars ? 'on' : ''}" aria-label="${n} star${n > 1 ? 's' : ''}">★</button>`).join('');
+  document.getElementById('rs-tags').innerHTML = RTAGS.map(t => `<button data-tag="${t}" class="${me.tags.includes(t) ? 'on' : ''}">${t}</button>`).join('');
+  const nt = document.getElementById('rs-note'); if (document.activeElement !== nt) nt.value = me.note || '';
+  document.getElementById('rs-done').textContent = `${THEMES.filter(t => (R[t[0]] || {}).stars).length} of ${THEMES.length} rated`;
+}
+function rsSet(f){ const k = document.documentElement.dataset.theme, R = rload(); R[k] = f(R[k] || {stars:0, tags:[], note:''}); rsave(R); rsDraw(); }
+function rsText(){
+  const R = rload(), rows = THEMES.map(([k, n]) => ({n, ...(R[k] || {stars:0, tags:[], note:''})})).sort((a, b) => b.stars - a.stars);
+  return 'Bet Penguin looks, ranked:\n' + rows.map((r, i) => `${i + 1}. ${r.n} ${r.stars ? '★'.repeat(r.stars) + '☆'.repeat(5 - r.stars) : '(not rated)'}${r.tags.length ? ' · ' + r.tags.join(', ') : ''}${r.note ? ' · "' + r.note + '"' : ''}`).join('\n');
+}
+document.getElementById('b-rate').onclick = () => { RS.classList.add('on'); rsDraw(); };
+RS.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.star) rsSet(m => ({...m, stars: +b.dataset.star}));
+  else if (b.dataset.tag) rsSet(m => ({...m, tags: m.tags.includes(b.dataset.tag) ? m.tags.filter(t => t !== b.dataset.tag) : [...m.tags, b.dataset.tag]}));
+  else if (b.dataset.rs === 'close') RS.classList.remove('on');
+  else if (b.dataset.rs === 'prev' || b.dataset.rs === 'next') { const i = THEMES.findIndex(t => t[0] === document.documentElement.dataset.theme), j = (i + (b.dataset.rs === 'next' ? 1 : THEMES.length - 1)) % THEMES.length; setTheme(THEMES[j][0]); rsDraw(); }
+  else if (b.dataset.rs === 'copy') { const t = rsText(), done = () => { b.textContent = 'Copied ✓'; setTimeout(() => b.textContent = 'Copy results', 1800); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(done, () => prompt('Copy this:', t)); else prompt('Copy this:', t); }
+});
+document.getElementById('rs-note').addEventListener('input', e => { const v = e.target.value; rsSet(m => ({...m, note: v})); });
+// ?look=<key> opens a given look (handy for links)
+try { const q = new URLSearchParams(location.search).get('look'); if (q && THEMES.some(t => t[0] === q)) setTheme(q); } catch (e) {}
 fetch('colors.json', {cache:'no-cache'}).then(r => r.ok ? r.json() : null).then(c => { if (c) { COL = c; if (ready()) render(true); } }).catch(() => {});
 render(false);
 }
