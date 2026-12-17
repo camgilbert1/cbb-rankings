@@ -106,6 +106,13 @@ def fit_models(d):
     model = PoissonRegressor(alpha=1e-6, max_iter=2000).fit(done[R.MODEL], done['gf'])
     games = pd.read_parquet(os.path.join(R.ROOT, 'games.parquet')).set_index('game_id')
     lines = pd.read_parquet(os.path.join(R.ROOT, 'lines.parquet')).set_index('game_id')[['total']]
+    # Dec 17 2026: lines.parquet (ESPN history) is only rebuilt by hand and stopped at 12-06; games after it come from
+    # our own predictions_log (DraftKings total at the last run before puck drop), so the O/U fit stays current.
+    if os.path.exists(PRED_LOG):
+        log = pd.read_parquet(PRED_LOG, columns=['game_id', 'total', 'run_utc', 'start_utc'])
+        log = log[pd.to_datetime(log['run_utc'], utc=True) < pd.to_datetime(log['start_utc'], utc=True)]
+        log = log.dropna(subset=['total']).sort_values('run_utc').groupby('game_id').tail(1).set_index('game_id')[['total']]
+        lines = pd.concat([lines, log[~log.index.isin(lines.index)]])
     parts = []
     for season in sorted(s for s in done['season'].unique() if s >= 20232024):
         tr, te = done[done['season'] < season], done[done['season'] == season]
