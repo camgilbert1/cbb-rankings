@@ -231,7 +231,10 @@ EV_MIN_TOT = 0.03          # totals need 3%+ (v4.7, Dec 15 2026: with lineup cha
 SIDE_MARKETS = ('ml', 'pl', 'reg')   # one of these per game (Dec 11 2026)
 ML_MAX_FAV = -170          # no moneyline pick on a favorite priced worse than -170 (user's limit; -140 Dec 9, -170 Dec 16 2026)
 UNITS = 1.0
-REQUIRE_CONFIRMED = True   # both starting goalies must be Confirmed (except at the game's last run, see final_run)
+# Dec 17 2026 (user): picks lock with ESPN's Expected goalies (no wait for Confirmed). Morning Expected starters were
+# wrong 23% of the time (30 of 130, Dec 8-16), so a locked pick is UNLOCKED (removed, free to re-lock) if either
+# starter changes before puck drop. Note: a real sportsbook wouldn't void the bet; unlocks are printed in the run log.
+REQUIRE_CONFIRMED = False
 RUN_EVERY_MIN = 60         # runs come hourly (PC task, 9:05 AM - 7:05 PM MT)
 LAST_RUN_HOUR_MT = 19      # the 7:05 PM MT run is the day's last
 MT = ZoneInfo('America/Denver')
@@ -305,11 +308,22 @@ def pregame_ids(day):
 
 
 def lock_picks(j, now, live=None):
-    """Beta picks lock at any run once both starting goalies are Confirmed (or, at the game's last run before puck
-    drop, with ESPN's Expected goalies; goalies_confirmed records which): each market (moneyline, total) locks the
+    """Beta picks lock at any run with both starting goalies named (ESPN Expected or Confirmed; goalies_confirmed
+    records which; Dec 17 2026) and are unlocked if a starter changes before puck drop: each market locks the
     first time its best side shows EV_MIN value or more, and never changes after that. Markets without value are
     checked again on later runs until puck drop (only unstarted games are in j). No pick is a fine outcome."""
     picks = pd.read_parquet(PICKS_FILE) if os.path.exists(PICKS_FILE) else pd.DataFrame()
+    if len(picks) and 'away_goalie' in picks:
+        # Dec 17 2026: unlock ungraded picks of games still pre-game whose starting goalie changed since the lock
+        cur_g = {gid: (r['away_goalie'], r['home_goalie']) for gid, r in j.iterrows() if live is None or gid in live}
+        moved = [g in cur_g and cur_g[g] != (a, h) for g, a, h in zip(picks['game_id'], picks['away_goalie'], picks['home_goalie'])]
+        changed = picks['result'].isna() & pd.Series(moved, index=picks.index, dtype=bool)
+        if changed.any():
+            for x in picks[changed].itertuples():
+                print(f"   UNLOCKED {x.away_abbrev} @ {x.home_abbrev}: {x.label} (goalies were {x.away_goalie} / {x.home_goalie}, "
+                      f"now {cur_g[x.game_id][0]} / {cur_g[x.game_id][1]})")
+            picks = picks[~changed].reset_index(drop=True)
+            picks.to_parquet(PICKS_FILE, index=False)
     if len(picks):   # only the current model version's picks block a market (older versions are history)
         ver = picks['model_version'].fillna('v4.1') if 'model_version' in picks else pd.Series('v4.1', index=picks.index)
         cur = picks[ver == MODEL_VERSION]

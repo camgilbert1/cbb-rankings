@@ -509,7 +509,7 @@ function nhlCard(g) {
   const ca = NHL_COLORS[a.abbr] || '#3a4a5c', ch = NHL_COLORS[h.abbr] || '#3a4a5c';
   const locked = g.picks && g.picks.length, conf = [a, h].every(s => s.goalie && s.goalie.status === 'Confirmed');
   const stLine = locked ? `<div class="n2-chips-h lk">Beta pick · locked ${esc(nhlTime(g.locked))}</div>`
-    : watch.length ? `<div class="n2-chips-h">Watching · ${conf ? 'locks next run if it holds' : 'locks when both goalies are confirmed'}</div>` : '';
+    : watch.length ? `<div class="n2-chips-h">Watching · locks next run if it holds</div>` : '';
   return `<div class="card nhl-card n2 ${locked ? 'picked' : watch.length ? 'watching' : ''}" id="nhl-${g.id}" style="--ca:${esc(ca)};--ch:${esc(ch)}">
     <div class="card-top"><span>${esc(etTime(g.time))}</span>${status}</div>
     ${(f => finalBar(a.abbr, h.abbr, f, f && !f.reg ? 'Final/OT' : 'Final', { away: a.pred, home: h.pred }))(NLIVE.finals[a.abbr + '@' + h.abbr])}
@@ -543,7 +543,7 @@ function renderNHL() {
       <div class="sub">${niceDate(day, { weekday: 'long', month: 'long', day: 'numeric' })} · ${gs.length} games · ${conf} of ${gs.length * 2} goalies confirmed · model run ${run}</div></div></div>
     ${nhlViews('games')}
     ${nhlScoreboard('games')}
-    <div class="nhl-note mut"><b>Model</b> = our fair odds. <b>Value</b> = expected return per unit at the listed price. Plays lock once both goalies are confirmed.</div>
+    <div class="nhl-note mut"><b>Model</b> = our fair odds. <b>Value</b> = expected return per unit at the listed price. Plays lock with the expected goalies and unlock if a starter changes before puck drop.</div>
     <div class="cards">${gs.map(nhlCard).join('')}</div>`;
   $app.querySelectorAll('[data-day]').forEach(b => b.onclick = () => { ui.day = b.dataset.day; renderNHL(); });
 }
@@ -709,7 +709,7 @@ function renderNHLResults() {
       <td class="num">${sgn(p.ev * 100, 1)}%</td>
       <td>${p.result ? `<span class="res ${p.result}">${p.result}</span>` : '<span class="mut">Pending</span>'}</td>
       <td class="num ${p.result ? (p.units_won >= 0 ? 'pos' : 'neg') : 'mut'}">${p.result ? sgn(p.units_won, 2) + 'u' : '—'}</td></tr>`).join('')
-    || `<tr><td colspan="6" class="mut">No beta picks yet for this model. Picks lock once both goalies are confirmed (or at the last run before puck drop) and the model sees value: moneyline 1%+ on the 50/50 blend with the market, totals 3%+, puck line 6%+, regulation 3%+.</td></tr>`;
+    || `<tr><td colspan="6" class="mut">No beta picks yet for this model. Picks lock once the model sees value with the expected goalies (unlocked if a starter changes before puck drop): moneyline 1%+ on the 50/50 blend with the market, totals 3%+, puck line 6%+, regulation 3%+.</td></tr>`;
   $app.innerHTML = `
     <div class="page-head"><div><h1>NHL <em>results</em> <span class="tag beta">BETA</span></h1>
       <div class="sub">Beta picks${S.nhl.model_version ? ` from model ${esc(S.nhl.model_version)}` : ''} · 1 unit each · not official picks</div></div></div>
