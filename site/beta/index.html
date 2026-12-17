@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title>Bet Penguin beta</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=DM+Mono:wght@500&family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=DM+Mono:wght@500&family=Instrument+Serif:ital@0;1&family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
 <!-- Beta redesign (Dec 16 2026). Runs the live site's own app.js for data, pick logic, live scores and the
      Results / Team Ratings / Props pages, and draws Home, Games, 1H, NHL Games and Power itself.
      Team colours: colors.json (ESPN primary / alternate). -->
@@ -17,6 +17,7 @@
 // app.js loads data/*.json relative to the page; the beta lives one folder down
 (() => { const f = window.fetch.bind(window); window.fetch = (u, o) => f(typeof u === 'string' && /^data\//.test(u) ? '../' + u : u, o); })();
 </script>
+<script>try{document.documentElement.dataset.theme=localStorage.getItem('bp-theme')||'sticker'}catch(e){document.documentElement.dataset.theme='sticker'}</script>
 <style>
 :root{color-scheme:dark;--bg:#000;--s1:#121214;--s2:#1C1C1F;--s3:#2A2A2E;--line:#232327;--tx:#F5F5F7;--soft:#8E8E93;--dim:#5A5A60;
   --grn:#30D158;--red:#FF453A;--amb:#FFB340;--ice:#64D2FF;--beak:#FF9F0A;--safeb:env(safe-area-inset-bottom)}
@@ -315,67 +316,70 @@ input,select{font:inherit;color:var(--tx)}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
 /* ===== sticker theme (Dec 16 2026): icy light, deep-navy ink borders + hard shadows ===== */
-:root{color-scheme:light;--bg:#EAF4FB;--s1:#FFFFFF;--s2:#F1F7FC;--s3:#D9E7F2;--line:#DCE8F1;--tx:#0E2238;--soft:#4E6880;--dim:#8DA2B5;
+html[data-theme=sticker]{color-scheme:light;--bg:#EAF4FB;--s1:#FFFFFF;--s2:#F1F7FC;--s3:#D9E7F2;--line:#DCE8F1;--tx:#0E2238;--soft:#4E6880;--dim:#8DA2B5;
   --grn:#13803F;--red:#C62F3B;--amb:#B86E00;--ice:#1F6FD1;--beak:#F2701E;--ink:#0E2238;--hoops:#FF7A2F;--puck:#3B8DFF;
   --stk:2.5px solid var(--ink);--sh:4px 4px 0 var(--ink);--hf:'Bricolage Grotesque',Inter,system-ui,sans-serif;--mf:'DM Mono',ui-monospace,monospace}
-body{font-family:Inter,-apple-system,system-ui,sans-serif;background:var(--bg) radial-gradient(120% 60% at 100% 0%,#D3E9F8 0%,#0000 60%) fixed}
-.hd{background:#EAF4FBe6;border-bottom:var(--stk)}
-.wm,.lt h1,.sh h2,.pgh h3,.mid .sc,.pkl>b,.pke b,.tl b,.sp h3{font-family:var(--hf)}
-.lt h1{font-size:34px;letter-spacing:-1px}
-.tagb{color:var(--ink);background:#FFD84D;border:2px solid var(--ink);box-shadow:2px 2px 0 var(--ink)}
-.seg{background:none;padding:0;gap:8px;margin:16px 14px 4px}
-.seg button{background:#fff;border:2px solid var(--ink);border-radius:999px;color:var(--ink);box-shadow:2px 2px 0 var(--ink);min-height:36px;flex:0 0 auto}
-.seg button[aria-pressed=true]{background:var(--ink);color:#fff;box-shadow:2px 2px 0 var(--beak)}
-.tb{background:#fffffff2;border-top:var(--stk)}
-.tb button{color:var(--dim)}
-.tb button[aria-pressed=true]{color:var(--ink)}
-.tb button[aria-pressed=true] svg{color:var(--beak)}
-.gc,.box,.pl,.sb,.tl,.empty,.legacy .panel,.legacy .stat,.legacy .recbar,.legacy .psec,.legacy .pp-game,.legacy .today-rec,.legacy .team-hero,.legacy .mcard{border:var(--stk);box-shadow:var(--sh)}
-.gc{border-radius:20px}
-.gc.pick{box-shadow:5px 5px 0 var(--beak)}
-.gc.watching{box-shadow:5px 5px 0 #FFB340}
-.ban{border-bottom:var(--stk)}
-.lgw{background:#ffffffd9;box-shadow:inset 0 0 0 2px #0E223833}
-.lgw img{filter:none}
-.wp{border:2px solid var(--ink);height:10px;border-radius:6px;gap:0}
-.wp span{height:6px}
-.wp span+span{border-left:2px solid var(--ink)}
-.lnt,.pt,.gl,.tiles div{background:var(--s2)}
-.lnt span,.pt span{font-family:var(--mf);font-size:12.5px}
-.lnt span:nth-child(4n+1),.pt span:nth-child(4n+1),.lnt .h,.pt .h{font-family:Inter,system-ui,sans-serif}
-.pk{background:#FFFDF6;border:2px solid var(--ink);box-shadow:none}
-.trk{background:var(--s3);border:1.5px solid var(--ink);height:10px}
-.trk .be{background:var(--ink)}
-.ml b,.pkm,.sbg span,.pr .e b,.pw .v b,.wb .wbl b{font-family:var(--mf)}
-.pke b{color:var(--grn)}
-.chip{background:#fff;border:2px solid var(--ink);color:var(--ink);box-shadow:2px 2px 0 var(--ink)}
-.chip[aria-pressed=true]{background:var(--ink);color:#fff}
-.inp,.sel{background:#fff;border:2px solid var(--ink);box-shadow:2px 2px 0 var(--ink);color:var(--ink)}
-.tog{background:var(--s2);border:2px solid var(--ink);color:var(--ink)}
-.tags span{background:#FFF1C7;color:#7A4A00;border:1.5px solid #E7C66B}
-.rc.W{background:#D7F5E1;color:var(--grn)}.rc.L{background:#FBDDE0;color:var(--red)}
-.pill.ok{background:#D7F5E1}.pill.exp{background:#FFF1C7}
-.st.watch i{background:#FFB340}
-.pr{border-top:2px solid var(--line)}
-.pw{border-top:2px solid var(--line)}
-.legacy .chip{background:#fff;border:2px solid var(--ink)}
-.legacy .seg{background:none;gap:6px;padding:0}
-.legacy .chip.on{background:var(--ink);color:#fff}
-.legacy .select,.legacy .search{background:#fff;border:2px solid var(--ink);color:var(--ink)}
-.legacy th{color:var(--soft)}
-.legacy .num,.legacy .sb-v,.legacy .stat .v{font-family:var(--mf)}
-.legacy .stat .v,.legacy .panel h2{font-family:var(--hf)}
-.legacy .res.W{background:#D7F5E1}.legacy .res.L{background:#FBDDE0}
-.legacy .pp-mkt{background:none;gap:6px;padding:0}
-.legacy .pp-mt{background:#fff;border:2px solid var(--ink);color:var(--ink)}
-.legacy .pp-mt.on{background:var(--ink);color:#fff}
-.legacy tr.hot td{background:#E9F8EE}
-.legacy .chart polyline[stroke="#f2c84b"]{stroke:#D99A00}
-.legacy .chart polyline[stroke="#7be08f"]{stroke:#13803F}
-.legacy .chart polyline[stroke="#7cc4ff"]{stroke:#1F6FD1}
+html[data-theme=sticker] body{font-family:Inter,-apple-system,system-ui,sans-serif;background:var(--bg) radial-gradient(120% 60% at 100% 0%,#D3E9F8 0%,#0000 60%) fixed}
+html[data-theme=sticker] .hd{background:#EAF4FBe6;border-bottom:var(--stk)}
+html[data-theme=sticker] .wm,html[data-theme=sticker] .lt h1,html[data-theme=sticker] .sh h2,html[data-theme=sticker] .pgh h3,html[data-theme=sticker] .mid .sc,html[data-theme=sticker] .pkl>b,html[data-theme=sticker] .pke b,html[data-theme=sticker] .tl b,html[data-theme=sticker] .sp h3{font-family:var(--hf)}
+html[data-theme=sticker] .lt h1{font-size:34px;letter-spacing:-1px}
+html[data-theme=sticker] .tagb{color:var(--ink);background:#FFD84D;border:2px solid var(--ink);box-shadow:2px 2px 0 var(--ink)}
+html[data-theme=sticker] .seg{background:none;padding:0;gap:8px;margin:16px 14px 4px}
+html[data-theme=sticker] .seg button{background:#fff;border:2px solid var(--ink);border-radius:999px;color:var(--ink);box-shadow:2px 2px 0 var(--ink);min-height:36px;flex:0 0 auto}
+html[data-theme=sticker] .seg button[aria-pressed=true]{background:var(--ink);color:#fff;box-shadow:2px 2px 0 var(--beak)}
+html[data-theme=sticker] .tb{background:#fffffff2;border-top:var(--stk)}
+html[data-theme=sticker] .tb button{color:var(--dim)}
+html[data-theme=sticker] .tb button[aria-pressed=true]{color:var(--ink)}
+html[data-theme=sticker] .tb button[aria-pressed=true] svg{color:var(--beak)}
+html[data-theme=sticker] .gc,html[data-theme=sticker] .box,html[data-theme=sticker] .pl,html[data-theme=sticker] .sb,html[data-theme=sticker] .tl,html[data-theme=sticker] .empty,html[data-theme=sticker] .legacy .panel,html[data-theme=sticker] .legacy .stat,html[data-theme=sticker] .legacy .recbar,html[data-theme=sticker] .legacy .psec,html[data-theme=sticker] .legacy .pp-game,html[data-theme=sticker] .legacy .today-rec,html[data-theme=sticker] .legacy .team-hero,html[data-theme=sticker] .legacy .mcard{border:var(--stk);box-shadow:var(--sh)}
+html[data-theme=sticker] .gc{border-radius:20px}
+html[data-theme=sticker] .gc.pick{box-shadow:5px 5px 0 var(--beak)}
+html[data-theme=sticker] .gc.watching{box-shadow:5px 5px 0 #FFB340}
+html[data-theme=sticker] .ban{border-bottom:var(--stk)}
+html[data-theme=sticker] .lgw{background:#ffffffd9;box-shadow:inset 0 0 0 2px #0E223833}
+html[data-theme=sticker] .lgw img{filter:none}
+html[data-theme=sticker] .wp{border:2px solid var(--ink);height:10px;border-radius:6px;gap:0}
+html[data-theme=sticker] .wp span{height:6px}
+html[data-theme=sticker] .wp span+span{border-left:2px solid var(--ink)}
+html[data-theme=sticker] .lnt,html[data-theme=sticker] .pt,html[data-theme=sticker] .gl,html[data-theme=sticker] .tiles div{background:var(--s2)}
+html[data-theme=sticker] .lnt span,html[data-theme=sticker] .pt span{font-family:var(--mf);font-size:12.5px}
+html[data-theme=sticker] .lnt span:nth-child(4n+1),html[data-theme=sticker] .pt span:nth-child(4n+1),html[data-theme=sticker] .lnt .h,html[data-theme=sticker] .pt .h{font-family:Inter,system-ui,sans-serif}
+html[data-theme=sticker] .pk{background:#FFFDF6;border:2px solid var(--ink);box-shadow:none}
+html[data-theme=sticker] .trk{background:var(--s3);border:1.5px solid var(--ink);height:10px}
+html[data-theme=sticker] .trk .be{background:var(--ink)}
+html[data-theme=sticker] .ml b,html[data-theme=sticker] .pkm,html[data-theme=sticker] .sbg span,html[data-theme=sticker] .pr .e b,html[data-theme=sticker] .pw .v b,html[data-theme=sticker] .wb .wbl b{font-family:var(--mf)}
+html[data-theme=sticker] .pke b{color:var(--grn)}
+html[data-theme=sticker] .chip{background:#fff;border:2px solid var(--ink);color:var(--ink);box-shadow:2px 2px 0 var(--ink)}
+html[data-theme=sticker] .chip[aria-pressed=true]{background:var(--ink);color:#fff}
+html[data-theme=sticker] .inp,html[data-theme=sticker] .sel{background:#fff;border:2px solid var(--ink);box-shadow:2px 2px 0 var(--ink);color:var(--ink)}
+html[data-theme=sticker] .tog{background:var(--s2);border:2px solid var(--ink);color:var(--ink)}
+html[data-theme=sticker] .tags span{background:#FFF1C7;color:#7A4A00;border:1.5px solid #E7C66B}
+html[data-theme=sticker] .rc.W{background:#D7F5E1;color:var(--grn)}
+html[data-theme=sticker] .rc.L{background:#FBDDE0;color:var(--red)}
+html[data-theme=sticker] .pill.ok{background:#D7F5E1}
+html[data-theme=sticker] .pill.exp{background:#FFF1C7}
+html[data-theme=sticker] .st.watch i{background:#FFB340}
+html[data-theme=sticker] .pr{border-top:2px solid var(--line)}
+html[data-theme=sticker] .pw{border-top:2px solid var(--line)}
+html[data-theme=sticker] .legacy .chip{background:#fff;border:2px solid var(--ink)}
+html[data-theme=sticker] .legacy .seg{background:none;gap:6px;padding:0}
+html[data-theme=sticker] .legacy .chip.on{background:var(--ink);color:#fff}
+html[data-theme=sticker] .legacy .select,html[data-theme=sticker] .legacy .search{background:#fff;border:2px solid var(--ink);color:var(--ink)}
+html[data-theme=sticker] .legacy th{color:var(--soft)}
+html[data-theme=sticker] .legacy .num,html[data-theme=sticker] .legacy .sb-v,html[data-theme=sticker] .legacy .stat .v{font-family:var(--mf)}
+html[data-theme=sticker] .legacy .stat .v,html[data-theme=sticker] .legacy .panel h2{font-family:var(--hf)}
+html[data-theme=sticker] .legacy .res.W{background:#D7F5E1}
+html[data-theme=sticker] .legacy .res.L{background:#FBDDE0}
+html[data-theme=sticker] .legacy .pp-mkt{background:none;gap:6px;padding:0}
+html[data-theme=sticker] .legacy .pp-mt{background:#fff;border:2px solid var(--ink);color:var(--ink)}
+html[data-theme=sticker] .legacy .pp-mt.on{background:var(--ink);color:#fff}
+html[data-theme=sticker] .legacy tr.hot td{background:#E9F8EE}
+html[data-theme=sticker] .legacy .chart polyline[stroke="#f2c84b"]{stroke:#D99A00}
+html[data-theme=sticker] .legacy .chart polyline[stroke="#7be08f"]{stroke:#13803F}
+html[data-theme=sticker] .legacy .chart polyline[stroke="#7cc4ff"]{stroke:#1F6FD1}
 /* home: units strip + big gaps */
 .ustrip{display:flex;gap:10px;overflow-x:auto;padding:14px 14px 4px;scrollbar-width:none}
-.uchip{flex:none;display:flex;flex-direction:column;gap:2px;padding:10px 14px;border:var(--stk);border-radius:16px;box-shadow:3px 3px 0 var(--ink);background:var(--c);color:#fff;min-width:118px}
+.uchip{flex:none;display:flex;flex-direction:column;gap:2px;padding:10px 14px;border:var(--stk,0);border-radius:16px;box-shadow:var(--ush,0 8px 20px -10px #0008);background:var(--c);color:#fff;min-width:118px}
 .uchip small{font-size:10.5px;font-weight:800;letter-spacing:.7px;text-transform:uppercase;opacity:.9}
 .uchip b{font-family:var(--mf);font-size:20px}
 .uchip span{font-size:11.5px;opacity:.9}
@@ -384,7 +388,67 @@ body{font-family:Inter,-apple-system,system-ui,sans-serif;background:var(--bg) r
 .gap img{width:26px;height:26px;object-fit:contain;flex:none}
 .gap .x{flex:1;font-size:14px;font-weight:700}
 .gap .x span{display:block;font-size:12px;font-weight:500;color:var(--soft)}
-.gap .n{font-family:var(--mf);font-weight:800;font-size:16px;padding:4px 9px;border-radius:9px;border:2px solid var(--ink);background:#FFD84D}
+.gap .n{font-family:var(--mf,inherit);font-weight:800;font-size:16px;padding:4px 9px;border-radius:9px;background:var(--gapbg,#FF9F0A33);color:var(--gaptx,var(--beak))}
+html[data-theme=sticker] .gap .n{border:2px solid var(--ink);background:#FFD84D;color:var(--ink)}
+html[data-theme=sticker]{--ush:3px 3px 0 var(--ink)}
+
+/* ===== Glow theme (Huly / Neon / Blync): black with a micro-dot grid, glowing accents, glassy dark cards ===== */
+html[data-theme=glow]{--bg:#05060A;--s1:#0F121A;--s2:#171B26;--s3:#262C3B;--line:#1C2130;--tx:#EEF2FF;--soft:#8B93A7;--dim:#566079;
+  --grn:#3DF2A0;--red:#FF5470;--amb:#FFB547;--ice:#7AA2FF;--beak:#FF8A3D;--hf:'Space Grotesk',Inter,sans-serif}
+html[data-theme=glow] body{background:#05060A radial-gradient(#ffffff16 1px,#0000 1.3px) 0 0/18px 18px fixed}
+html[data-theme=glow] body::before{content:"";position:fixed;inset:-20% -10% auto;height:70vh;background:radial-gradient(40% 50% at 30% 30%,#5B5BFF33,#0000 70%),radial-gradient(35% 45% at 80% 10%,#FF8A3D22,#0000 70%);filter:blur(30px);pointer-events:none;z-index:-1}
+html[data-theme=glow] .hd{background:#05060Acc;border-bottom:1px solid #ffffff10}
+html[data-theme=glow] .tb{background:#07080Dee;border-top:1px solid #ffffff12}
+html[data-theme=glow] .lt h1,html[data-theme=glow] .sh h2,html[data-theme=glow] .pgh h3,html[data-theme=glow] .wm{font-family:var(--hf);letter-spacing:-.6px}
+html[data-theme=glow] .lt h1{font-size:36px;background:linear-gradient(90deg,#fff 30%,#9DB4FF);-webkit-background-clip:text;background-clip:text;color:transparent}
+html[data-theme=glow] :is(.gc,.box,.pl,.sb,.tl,.empty,.legacy .panel,.legacy .stat,.legacy .recbar,.legacy .psec,.legacy .pp-game,.legacy .today-rec,.legacy .team-hero,.legacy .mcard){background:linear-gradient(180deg,#121621f2,#0B0D14f2);box-shadow:inset 0 0 0 1px #ffffff12,0 24px 40px -24px #000}
+html[data-theme=glow] .gc.pick{box-shadow:inset 0 0 0 1px #FF8A3D88,0 0 36px -10px #FF8A3D99}
+html[data-theme=glow] .gc.watching{box-shadow:inset 0 0 0 1px #FFB54777,0 0 30px -12px #FFB54788}
+html[data-theme=glow] .pk{background:#0B0E16;box-shadow:inset 0 0 0 1px #7AA2FF26}
+html[data-theme=glow] .trk .f{box-shadow:0 0 12px 0 currentColor;color:var(--grn)}
+html[data-theme=glow] .pke b,html[data-theme=glow] .pr .e b{text-shadow:0 0 16px #3DF2A088}
+html[data-theme=glow] .seg{background:#ffffff0a;box-shadow:inset 0 0 0 1px #ffffff10}
+html[data-theme=glow] .seg button[aria-pressed=true]{background:#7AA2FF22;color:#fff;box-shadow:inset 0 0 0 1px #7AA2FF66}
+html[data-theme=glow] .chip[aria-pressed=true]{background:#7AA2FF;color:#05060A}
+html[data-theme=glow] .tb button[aria-pressed=true] svg{color:#7AA2FF;filter:drop-shadow(0 0 6px #7AA2FF)}
+html[data-theme=glow] .tagb{color:#7AA2FF;border-color:#7AA2FF66;box-shadow:0 0 12px -2px #7AA2FF88}
+
+/* ===== Sky theme (Superhuman / Synthesia / Origin + an editorial serif): gradient sky, frosted glass cards ===== */
+html[data-theme=sky]{color-scheme:light;--bg:#EEF2FF;--s1:#ffffffb8;--s2:#ffffffa0;--s3:#DCE3F5;--line:#E6EAF6;--tx:#141B34;--soft:#5A6584;--dim:#98A1BC;
+  --grn:#0E8A4E;--red:#D33A4C;--amb:#B06A00;--ice:#4B5BDC;--beak:#E8662A;--hf:'Instrument Serif',Georgia,serif;--gapbg:#4B5BDC1a;--gaptx:#4B5BDC}
+html[data-theme=sky] body{background:linear-gradient(165deg,#BCDDFF 0%,#DCDDFF 40%,#F6E6F2 75%,#FFEDE3 100%) fixed}
+html[data-theme=sky] .hd{background:#ffffff66;border-bottom:1px solid #ffffffaa}
+html[data-theme=sky] .tb{background:#ffffffb0;border-top:1px solid #ffffffcc}
+html[data-theme=sky] .tb button[aria-pressed=true] svg{color:var(--ice)}
+html[data-theme=sky] .lt h1{font-family:var(--hf);font-weight:400;font-size:44px;letter-spacing:-.8px;line-height:1}
+html[data-theme=sky] .lt h1::first-letter{font-style:italic}
+html[data-theme=sky] .sh h2,html[data-theme=sky] .pgh h3{font-family:var(--hf);font-weight:400;font-size:24px;letter-spacing:-.3px}
+html[data-theme=sky] .pgh h3{font-size:21px}
+html[data-theme=sky] :is(.gc,.box,.pl,.sb,.tl,.empty,.legacy .panel,.legacy .stat,.legacy .recbar,.legacy .psec,.legacy .pp-game,.legacy .today-rec,.legacy .team-hero,.legacy .mcard){background:#ffffffa8;-webkit-backdrop-filter:blur(18px) saturate(160%);backdrop-filter:blur(18px) saturate(160%);box-shadow:inset 0 0 0 1px #ffffffd9,0 14px 34px -16px #4B5BDC55;border-radius:24px}
+html[data-theme=sky] .ban{margin:8px 8px 0;border-radius:18px;overflow:hidden}
+html[data-theme=sky] .gc.pick{box-shadow:inset 0 0 0 1.5px #E8662A88,0 14px 34px -14px #E8662A66}
+html[data-theme=sky] .gc.watching{box-shadow:inset 0 0 0 1.5px #E8A42A88,0 14px 34px -14px #E8A42A55}
+html[data-theme=sky] .pk{background:#ffffffcc;box-shadow:inset 0 0 0 1px #E2E6F3}
+html[data-theme=sky] .pkl>b,html[data-theme=sky] .mid .sc{font-family:var(--hf);font-weight:400;letter-spacing:-.5px}
+html[data-theme=sky] .pkl>b{font-size:25px}
+html[data-theme=sky] .mid .sc{font-size:46px}
+html[data-theme=sky] .seg{background:#ffffff80;box-shadow:inset 0 0 0 1px #ffffffcc}
+html[data-theme=sky] .seg button[aria-pressed=true]{background:var(--tx);color:#fff}
+html[data-theme=sky] .chip{background:#ffffffb0}
+html[data-theme=sky] .chip[aria-pressed=true]{background:var(--tx);color:#fff}
+html[data-theme=sky] .inp,html[data-theme=sky] .sel,html[data-theme=sky] .tog,html[data-theme=sky] .lnt,html[data-theme=sky] .pt,html[data-theme=sky] .gl{background:#ffffffb0}
+html[data-theme=sky] .tagb{color:var(--ice);border-color:#4B5BDC55}
+html[data-theme=sky] .rc.W,html[data-theme=sky] .pill.ok{background:#D6F3E3}html[data-theme=sky] .rc.L{background:#FADCE1}
+html[data-theme=sky] .tags span{background:#ffffffb0;color:var(--soft)}
+html[data-theme=sky] .legacy .chart polyline[stroke="#f2c84b"]{stroke:#C98A00}
+html[data-theme=sky] .legacy .chart polyline[stroke="#7be08f"]{stroke:#0E8A4E}
+html[data-theme=sky] .legacy .chart polyline[stroke="#7cc4ff"]{stroke:#4B5BDC}
+html[data-theme=sky] .legacy .res.W{background:#D6F3E3}html[data-theme=sky] .legacy .res.L{background:#FADCE1}
+html[data-theme=sky] .legacy .chip.on{background:var(--tx);color:#fff}
+
+/* theme switch button */
+.thm{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;padding:6px 10px;border-radius:999px;background:var(--s2);color:var(--tx)}
+html[data-theme=sticker] .thm{background:#fff;border:2px solid var(--ink);box-shadow:2px 2px 0 var(--ink)}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -395,7 +459,7 @@ body{font-family:Inter,-apple-system,system-ui,sans-serif;background:var(--bg) r
 <div class="app">
   <header class="hd">
     <div class="wm"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="7" fill="#64D2FF"/><path d="M12 4c-4 0-6.5 3.2-6.5 8.4 0 4.6 2.6 7.6 6.5 7.6s6.5-3 6.5-7.6C18.5 7.2 16 4 12 4Z" fill="#000"/><ellipse cx="12" cy="14" rx="3.9" ry="5" fill="#fff"/><circle cx="10" cy="8.8" r="1" fill="#fff"/><circle cx="14" cy="8.8" r="1" fill="#fff"/><path d="M10.6 10.6h2.8L12 12.6Z" fill="#FF9F0A"/></svg><span id="b-brand">Bet Penguin</span> <span class="tagb">BETA</span></div>
-    <span class="upd" id="b-upd"></span>
+    <button class="thm" id="b-thm" aria-label="Change look"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="8.5" cy="10" r="1.3" fill="currentColor"/><circle cx="12" cy="7.5" r="1.3" fill="currentColor"/><circle cx="15.5" cy="10" r="1.3" fill="currentColor"/><path d="M12 21a3 3 0 0 1 0-6h2"/></svg><span id="b-thmn"></span></button><span class="upd" id="b-upd" hidden></span>
   </header>
   <div class="lt"><h1 id="b-ttl">Tonight's board</h1><p id="b-dte"></p></div>
   <div class="seg" id="b-seg" role="group" aria-label="Section"></div>
@@ -773,6 +837,12 @@ document.addEventListener('input', e => {
   const h1 = where(location.hash).sub === 'h1'; (h1 ? BU.h1 : BU.cbb).q = e.target.value;
   document.getElementById('b-cards').innerHTML = cbbCards(h1);     // redraw the cards only, so the box keeps focus
 });
+const THEMES = [['sticker', 'Sticker'], ['night', 'Night'], ['glow', 'Glow'], ['sky', 'Sky']];
+const setTheme = k => { document.documentElement.dataset.theme = k; try { localStorage.setItem('bp-theme', k); } catch (e) {}
+  document.getElementById('b-thmn').textContent = (THEMES.find(t => t[0] === k) || THEMES[0])[1];
+  document.querySelector('meta[name=theme-color]').content = {sticker:'#EAF4FB', night:'#000000', glow:'#05060A', sky:'#BCDDFF'}[k] || '#000'; };
+setTheme(document.documentElement.dataset.theme || 'sticker');
+document.getElementById('b-thm').onclick = () => { const i = THEMES.findIndex(t => t[0] === document.documentElement.dataset.theme); setTheme(THEMES[(i + 1) % THEMES.length][0]); };
 fetch('colors.json', {cache:'no-cache'}).then(r => r.ok ? r.json() : null).then(c => { if (c) { COL = c; if (ready()) render(true); } }).catch(() => {});
 render(false);
 }
