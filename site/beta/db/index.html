@@ -11,6 +11,7 @@
        Databricks-workspace skin on top: white / light grey, green as the only accent, system font, soft rounded cards,
        a green gradient "spark" on picks and highlights only. -->
   <script>(() => { const f = window.fetch.bind(window); window.fetch = (u, o) => f(typeof u === 'string' && /^data\//.test(u) ? '../../' + u : u, o); })();</script>
+  <script>try{document.documentElement.dataset.mode=localStorage.getItem('bp-db-mode')||'light'}catch(e){}</script>
   <link rel="stylesheet" href="../../styles.css?v=11">
   <link rel="stylesheet" href="../../bp.css?v=11">
   <style>
@@ -21,7 +22,7 @@
   --violet:#12813C;--violet-bg:#EEF9F2;--violet-line:#16A34A;
   --spark:linear-gradient(135deg,#22C55E 0%,#10B981 55%,#14B8A6 100%);
   --radius:14px;--sh:0 1px 2px rgba(0,0,0,.04),0 6px 20px -10px rgba(0,0,0,.18);
-  --px:inherit;--vt:inherit;--bc:inherit;--mono:inherit;color-scheme:light}
+  --px:'DM Sans',sans-serif;--vt:'DM Sans',sans-serif;--bc:'DM Sans',sans-serif;--mono:'DM Sans',sans-serif;color-scheme:light}
 html,body{background:#F5F5F7!important}
 body{background-image:none!important;color:var(--text)}
 body::after{display:none!important}
@@ -109,7 +110,7 @@ td{border-color:var(--line)!important}
 .n2-chips-h.lk{color:var(--green)!important}
 .n2-pill.exp,.pr-luck.un{background:var(--amber-bg)!important;color:var(--amber)!important}
 .pr-luck.lk{background:var(--blue-bg)!important;color:var(--blue)!important}
-.gc-watch{background:#FFFAF0!important}
+.gc-watch{background:var(--amber-bg)!important}
 
 /* Picks section (collapsible) + play rows */
 .psec{background:transparent!important}
@@ -169,7 +170,7 @@ td{border-color:var(--line)!important}
 .pp-side.on{background:var(--green-bg)!important;border-color:transparent!important;color:var(--green)!important}
 .pp-lock{background:var(--spark)!important;color:#fff!important}
 .pp-rank.top{color:var(--green)!important}
-tr[id^="prop-"].hot td{background:#F3FBF6!important}
+tr[id^="prop-"].hot td{background:var(--green-bg)!important}
 
 /* final-score bars */
 .fsb{background:var(--panel-2)!important;border-color:var(--line)!important;border-radius:12px!important}
@@ -191,7 +192,8 @@ svg.chart polyline[stroke="#7cc4ff"]{stroke:#0A7AFF}
   
 /* ===== Databricks workspace skin (Dec 16 2026): white canvas, grey side panel, navy text, blue for interaction,
    lava (#FF3621) marks picks; flat bordered "cells", compact tables, DM Sans. Loaded last, overrides the light skin above. ===== */
-:root{--bg:#FFFFFF;--panel:#FFFFFF;--panel-2:#F7F8F9;--line:#E0E4E8;--line-2:#CBD2D9;--text:#11171C;--muted:#5F7281;--dim:#8396A5;
+:root{--deep:#F7F8F9;--deep-2:#FFFFFF;--on-acc:#fff;--hover:var(--hover);--pick-bg:var(--pick-bg);--pick-line:var(--pick-line);--pick-tx:var(--pick-tx);--pick-tag:var(--pick-tag);--dog:#CBD2D9;--topbar:#FFFFFF;--side:#F7F8F9;--on-blue:#fff;
+  --bg:#FFFFFF;--panel:#FFFFFF;--panel-2:#F7F8F9;--line:#E0E4E8;--line-2:#CBD2D9;--text:#11171C;--muted:#5F7281;--dim:#8396A5;
   --green:#277C43;--green-bg:#EAF6EE;--red:#C82D4C;--red-bg:#FCEBEE;--amber:#A35D00;--amber-bg:#FFF4E2;--blue:#2272B4;--blue-bg:#EDF4FA;
   --violet:#2272B4;--violet-bg:#EDF4FA;--violet-line:#2272B4;--lava:#FF3621;--navy:#1B3139;--spark:#FF3621;--sh:none;--radius:6px}
 html,body{background:#FFFFFF!important}
@@ -200,12 +202,12 @@ html,body{background:#FFFFFF!important}
 a{color:var(--blue)}
 /* cells */
 .card,.panel,.stat,.mcard,.plays,.team-hero,.pp-game,.pr-wrap,.recbar.sb,.today-rec,.fcard,.ptile,button.ptile,.pgbar,.bb,.swipe.mini,.pstack{
-  border:1px solid var(--line)!important;border-radius:6px!important;box-shadow:none!important;background:#fff!important}
+  border:1px solid var(--line)!important;border-radius:6px!important;box-shadow:none!important;background:var(--panel)!important}
 .card:hover,.fcard:hover,.ptile:hover{box-shadow:0 2px 8px rgba(17,23,28,.08)!important;border-color:var(--line-2)!important}
 .card-top,.gc-head,.gc-mhead,.cols-head,.h1m-head{background:var(--panel-2)!important;color:var(--muted)!important;font-size:12px!important;font-weight:600!important}
 th{background:var(--panel-2)!important;color:var(--muted)!important;font-weight:600!important;font-size:12px!important;border-bottom:1px solid var(--line)!important}
 td{border-color:var(--line)!important}
-tr:hover td{background:#F7F9FA}
+tr:hover td{background:var(--hover)}
 .stat .k{color:var(--muted)!important;font-size:12px!important}
 .stat .v{color:var(--navy)!important;font-weight:700!important}
 .stat.accent{box-shadow:inset 3px 0 0 var(--lava)!important}
@@ -214,48 +216,48 @@ tr:hover td{background:#F7F9FA}
 .page-head h1 em{color:var(--lava)!important;background:none!important;-webkit-background-clip:border-box;background-clip:border-box}
 .panel h2{color:var(--navy)!important;font-weight:700!important;font-size:16px!important}
 .tag{border-radius:4px!important;background:var(--panel-2)!important;color:var(--muted)!important;font-weight:600!important;border:1px solid var(--line)!important}
-.page-head h1 .tag.beta{background:#FFF1EE!important;color:#C42A12!important;border-color:#FFD2C9!important}
+.page-head h1 .tag.beta{background:var(--pick-tag)!important;color:var(--pick-tx)!important;border-color:var(--pick-line)!important}
 /* picks = lava */
 .card.official,.card.n2.picked{border-color:var(--lava)!important;box-shadow:inset 3px 0 0 var(--lava)!important}
 .card.n2.watching{border-color:#E8A23A!important;box-shadow:inset 3px 0 0 #E8A23A!important}
-.official-banner,.official-banner.beta-pick{background:#FFF6F4!important;border:1px solid #FFD8D0!important;box-shadow:none!important;border-radius:4px!important}
-.ob-label{color:#C42A12!important;font-weight:700!important;font-size:11.5px!important}
+.official-banner,.official-banner.beta-pick{background:var(--pick-bg)!important;border:1px solid var(--pick-line)!important;box-shadow:none!important;border-radius:4px!important}
+.ob-label{color:var(--pick-tx)!important;font-weight:700!important;font-size:11.5px!important}
 .ob-pick{color:var(--navy)!important;font-weight:700!important}
 .gc-team.bet-side .gc-score,.n2-big .lead,.fcard .sc .w{color:var(--lava)!important}
-.gc-bar .fav{background:var(--navy)!important}.gc-bar .dog{background:#CBD2D9!important}
+.gc-bar .fav{background:var(--navy)!important}.gc-bar .dog{background:var(--dog)!important}
 .gc-bar,.meter,.calib{border-radius:2px!important}
-.n2-hero{background:linear-gradient(90deg,color-mix(in srgb,var(--ca) 10%,#fff),#fff 40%,#fff 60%,color-mix(in srgb,var(--ch) 10%,#fff))!important}
+.n2-hero{background:linear-gradient(90deg,color-mix(in srgb,var(--ca) 12%,var(--panel)),var(--panel) 40%,var(--panel) 60%,color-mix(in srgb,var(--ch) 12%,var(--panel)))!important}
 .n2-st.pick,.tp5,.pp-lock{background:var(--lava)!important;color:#fff!important;border-radius:4px!important}
 .n2-chip{background:var(--green-bg)!important;border-radius:4px!important}
 /* Picks section: a cell with a lava edge, not a big coloured bar */
-.psec.compact button.ph2,.ph2{background:#fff!important;color:var(--navy)!important;border:1px solid var(--line)!important;border-radius:6px!important;box-shadow:inset 3px 0 0 var(--lava)!important}
+.psec.compact button.ph2,.ph2{background:var(--panel)!important;color:var(--navy)!important;border:1px solid var(--line)!important;border-radius:6px!important;box-shadow:inset 3px 0 0 var(--lava)!important}
 .ph2 h2,.psec.compact button.ph2 h2{color:var(--navy)!important;font-weight:700!important}
 .ph2 .sum,.psec.compact button.ph2 .pc{color:var(--muted)!important;background:var(--panel-2)!important;border:1px solid var(--line)!important;border-radius:4px!important}
 .ph2 .sum b,.psec.compact button.ph2 .pc b{color:var(--navy)!important;background:transparent!important}
 .ph2 .car,.psec.compact button.ph2 .car{background:var(--blue)!important;color:#fff!important;border-radius:4px!important}
 .st,.res{border-radius:4px!important}
-.st.locked,.st.pick{background:#FFF1EE!important;color:#C42A12!important}
-.mrow{background:#fff!important;border-bottom:1px solid var(--line)!important}
-.mrow:hover{background:#F7F9FA!important}
+.st.locked,.st.pick{background:var(--pick-tag)!important;color:var(--pick-tx)!important}
+.mrow{background:var(--panel)!important;border-bottom:1px solid var(--line)!important}
+.mrow:hover{background:var(--hover)!important}
 .mrow .me,.bb .e{color:var(--green)!important}
 /* controls: Databricks buttons and inputs */
-.chip{border-radius:4px!important;border:1px solid var(--line-2)!important;background:#fff!important;color:var(--navy)!important;font-weight:500!important}
+.chip{border-radius:4px!important;border:1px solid var(--line-2)!important;background:var(--panel)!important;color:var(--navy)!important;font-weight:500!important}
 .chip.on,.seg button.on{background:var(--blue-bg)!important;color:var(--blue)!important;border-color:var(--blue)!important}
 .chip.on .mut,.seg button.on .mut{color:var(--blue)!important}
 .seg button{border-radius:4px!important}
 .select,.search{border-radius:4px!important;border:1px solid var(--line-2)!important}
 .pp-mkt{background:var(--panel-2)!important;border:1px solid var(--line)!important;border-radius:6px!important}
 .pp-mkt .pp-mt{border-radius:4px!important}
-.pp-mkt .pp-mt.on{background:#fff!important;box-shadow:0 1px 2px rgba(17,23,28,.12)!important;color:var(--blue)!important}
+.pp-mkt .pp-mt.on{background:var(--panel)!important;box-shadow:0 1px 2px rgba(17,23,28,.12)!important;color:var(--blue)!important}
 .sb-t{color:var(--navy)!important}
 .sb-go,.recbar.sbday .sbday-d summary,.today-rec .tr-d summary{color:var(--blue)!important}
-.gotn .lbl{color:#C42A12!important}
+.gotn .lbl{color:var(--pick-tx)!important}
 .fsb{border-radius:4px!important;background:var(--panel-2)!important}
 .fsb-t.w b{color:var(--navy)!important}
 /* top bar (phone) */
 .ticker{background:var(--panel-2)!important;border-bottom:1px solid var(--line)!important}
-.ticker u{color:#C42A12!important}
-.topbar{background:#fff!important;-webkit-backdrop-filter:none;backdrop-filter:none;border-bottom:1px solid var(--line)!important}
+.ticker u{color:var(--pick-tx)!important}
+.topbar{background:var(--topbar)!important;-webkit-backdrop-filter:none;backdrop-filter:none;border-bottom:1px solid var(--line)!important}
 .brand{font-weight:700!important;font-size:18px!important;color:var(--navy)!important}
 .brand b,.brand span{color:var(--navy)!important;font-weight:700!important}
 .brand::before{width:24px!important;height:24px!important;border-radius:4px!important;-webkit-mask:none!important;mask:none!important;box-shadow:none!important;
@@ -268,18 +270,36 @@ tr:hover td{background:#F7F9FA}
 .subtabs a.active{color:var(--navy)!important;font-weight:700!important;box-shadow:inset 0 -2px 0 var(--blue)!important}
 /* desktop: left sidebar like the workspace */
 @media (min-width:1000px){
-  .topbar{position:fixed!important;left:0;top:0;bottom:0;width:240px;border-bottom:0!important;border-right:1px solid var(--line)!important;background:var(--panel-2)!important;overflow-y:auto;z-index:20}
+  .topbar{position:fixed!important;left:0;top:0;bottom:0;width:240px;border-bottom:0!important;border-right:1px solid var(--line)!important;background:var(--side)!important;overflow-y:auto;z-index:20}
   .topbar-inner{display:flex!important;flex-direction:column!important;height:auto!important;align-items:stretch!important;gap:18px!important;padding:16px 12px!important;max-width:none!important;margin:0!important}
   #sports.tabs{display:flex!important;flex-direction:column!important;gap:2px!important;width:100%!important;margin:0!important}
   #sports.tabs a{justify-content:flex-start!important;width:100%!important;padding:9px 12px!important}
   .subtabs{display:flex!important;flex-direction:column!important;height:auto!important;border-bottom:0!important;align-items:stretch!important;gap:2px!important;padding:0 12px 16px!important;margin:0!important;border-top:1px solid var(--line)!important;padding-top:12px!important}
   .subtabs[hidden]{display:none!important}
   .subtabs a{padding:8px 12px!important;border-radius:4px!important}
-  .subtabs a.active{background:#fff!important;box-shadow:inset 3px 0 0 var(--blue),0 0 0 1px var(--line)!important}
+  .subtabs a.active{background:var(--panel)!important;box-shadow:inset 3px 0 0 var(--blue),0 0 0 1px var(--line)!important}
   .updated{order:9;margin:10px 12px 0!important}
   .ticker,main.container,.footer{margin-left:240px!important}
   main.container{max-width:1100px}
 }
+
+/* goalie boxes, scoreboards: set directly (iPhone Safari kept bp.css's navy --deep) */
+.n2-g{background:var(--panel-2)!important;border:1px solid var(--line)!important;border-radius:6px!important}
+.n2-gn{color:var(--text)!important;font-weight:700!important}
+.recbar.sb,.today-rec{background:var(--panel)!important}
+/* light / dark switch */
+.mode{width:34px;height:34px;flex:none;border-radius:6px;border:1px solid var(--line-2);background:var(--panel);color:var(--muted);display:grid;place-items:center;cursor:pointer}
+.mode:hover{color:var(--text)}
+.mode svg{width:17px;height:17px}
+@media (min-width:1000px){.mode{width:auto;height:auto;padding:8px 12px;justify-content:flex-start;display:flex;gap:8px;font:600 13px 'DM Sans',sans-serif}.mode::after{content:attr(data-label)}}
+html[data-mode=dark]{color-scheme:dark;--deep:#1C2329;--deep-2:#222A31;--on-acc:#11171C;--hover:#232B33;--pick-bg:rgba(255,90,60,.08);--pick-line:rgba(255,90,60,.38);--pick-tx:#FF8A70;--pick-tag:rgba(255,90,60,.15);--dog:#3B4650;--topbar:#1A2026;--side:#171D22;
+  --bg:#12171C;--panel:#1A2026;--panel-2:#212930;--line:#2C353E;--line-2:#3A4550;--text:#E6EBEF;--muted:#9AA8B4;--dim:#74838F;--navy:#F2F5F7;
+  --green:#4CC27A;--green-bg:rgba(76,194,122,.14);--red:#FF6B81;--red-bg:rgba(255,107,129,.14);--amber:#F2B246;--amber-bg:rgba(242,178,70,.13);--blue:#5BA4E6;--blue-bg:rgba(91,164,230,.15);--violet:#5BA4E6;--violet-bg:rgba(91,164,230,.12);--lava:#FF5A3C}
+html[data-mode=dark],html[data-mode=dark] body{background:var(--bg)!important}
+html[data-mode=dark] .chip.on .mut,html[data-mode=dark] .seg button.on .mut{color:var(--blue)!important}
+html[data-mode=dark] svg.chart line[stroke="#1f2b38"]{stroke:#2C353E}
+html[data-mode=dark] .ph2 .car,html[data-mode=dark] .psec.compact button.ph2 .car{color:#0B1620!important}
+html[data-mode=dark] .pp-mkt .pp-mt.on{background:var(--line-2)!important}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -293,6 +313,7 @@ tr:hover td{background:#F7F9FA}
         <a href="#/cbb/picks" data-sport="cbb"><span>Hoops</span></a>
         <a href="#/nhl" data-sport="nhl"><span>NHL</span></a>
       </nav>
+      <button class="mode" id="mode" type="button"></button>
     </div>
     <nav class="subtabs" id="tabs" hidden>
       <div class="updated" id="updated"></div>
@@ -304,5 +325,16 @@ tr:hover td{background:#F7F9FA}
     Lines from The Odds API (consensus home spread). Logos © ESPN. Not betting advice.
   </footer>
   <script src="../../app.js?v=11"></script>
+  <script>
+  { // light / dark switch, remembered on this device
+    const b = document.getElementById('mode'), H = document.documentElement;
+    const sun = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
+    const moon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>';
+    const draw = () => { const d = H.dataset.mode === 'dark'; b.innerHTML = d ? sun : moon; b.dataset.label = d ? 'Light mode' : 'Dark mode'; b.setAttribute('aria-label', d ? 'Switch to light mode' : 'Switch to dark mode');
+      document.querySelector('meta[name=theme-color]').content = d ? '#1A2026' : '#FFFFFF'; };
+    b.onclick = () => { H.dataset.mode = H.dataset.mode === 'dark' ? 'light' : 'dark'; try { localStorage.setItem('bp-db-mode', H.dataset.mode); } catch (e) {} draw(); };
+    draw();
+  }
+  </script>
 </body>
 </html>
