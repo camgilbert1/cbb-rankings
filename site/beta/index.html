@@ -679,6 +679,64 @@ html:is([data-theme=blended],[data-theme=critter]) .legacy .chart polyline[strok
 .rs-foot span{flex:1;font-size:12px;color:#8E8E93}
 .rs-foot button{font-size:13px;font-weight:800;padding:10px 14px;border-radius:12px;background:#F5F5F7;color:#000}
 .rs-foot button.g{background:#2A2A2E;color:#F5F5F7}
+
+/* ===== Summit = Peak x Retro: misty mountains + serif, window cards, light grain ===== */
+html[data-theme=summit]{color-scheme:light;--bg:#E9EFF4;--s1:#FFFFFF;--s2:#F2F5F8;--s3:#DCE4EC;--line:#E3E9EF;--tx:#16222E;--soft:#55667A;--dim:#9AA7B4;
+  --grn:#1E7F55;--red:#C23B3B;--amb:#A9690A;--ice:#2E6DB4;--beak:#D9652B;--hf:'Fraunces',Georgia,serif;--mf:'DM Mono',ui-monospace,monospace;--gapbg:#2E6DB41a;--gaptx:#2E6DB4}
+html[data-theme=summit] body{background:linear-gradient(180deg,#BFCEDC 0,#DDE6EE 260px,#EEF1F2 600px,#F4F1EC 100%)}
+html[data-theme=summit] body::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:4;opacity:.09;mix-blend-mode:multiply;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+html[data-theme=summit] .hd{background:#BFCEDCdd;border-bottom:1.5px solid #16222E}
+html[data-theme=summit] .tb{background:#F7F8F8f2;border-top:1.5px solid #16222E}
+html[data-theme=summit] .lt{padding:30px 18px 54px;min-height:150px}
+html[data-theme=summit] .dk.peak{display:block;position:absolute;left:0;right:0;bottom:0;width:100%;height:118px}
+html[data-theme=summit] .lt h1{font-family:var(--hf);font-weight:700;font-size:42px;letter-spacing:-1.2px;line-height:1.02}
+html[data-theme=summit] :is(.sh h2,.pgh h3,.mid .sc,.pkl>b){font-family:var(--hf);font-weight:700;letter-spacing:-.4px}
+html[data-theme=summit] :is(.ml b,.pkm,.sbg span,.pr .e b,.pw .v b,.wb .wbl b,.lnt span,.pt span,.pke b,.tl b,.uchip b,.gap .n){font-family:var(--mf)}
+html[data-theme=summit] :is(.gc,.box,.pl,.sb,.tl,.empty,.legacy .panel,.legacy .stat,.legacy .recbar,.legacy .psec,.legacy .pp-game,.legacy .today-rec,.legacy .team-hero,.legacy .mcard){background:#fff;border:1.5px solid #16222E;border-radius:10px;box-shadow:7px 7px 0 -1.5px #F4F1EC,7px 7px 0 0 #16222E}
+html[data-theme=summit] :is(.gc,.pl,.sb,.legacy .panel)::before{content:"";display:block;height:20px;border-bottom:1.5px solid #16222E;background:radial-gradient(circle,#D9652B 3.5px,#0000 4px) 10px 50%/14px 14px no-repeat,radial-gradient(circle,#E0A43A 3.5px,#0000 4px) 24px 50%/14px 14px no-repeat,radial-gradient(circle,#2E6DB4 3.5px,#0000 4px) 38px 50%/14px 14px no-repeat,#F2F5F8}
+html[data-theme=summit] .legacy .panel{padding-top:0}html[data-theme=summit] .legacy .panel h2{padding-top:12px}
+html[data-theme=summit] .gc.pick{box-shadow:7px 7px 0 -1.5px #F4F1EC,7px 7px 0 0 #D9652B}
+html[data-theme=summit] .gc.watching{box-shadow:7px 7px 0 -1.5px #F4F1EC,7px 7px 0 0 #E0A43A}
+html[data-theme=summit] .ban{border-bottom:1.5px solid #16222E}
+html[data-theme=summit] .pk{background:#F7F9FB;box-shadow:inset 0 0 0 1.5px #16222E;border-radius:8px}
+html[data-theme=summit] .seg{background:none;gap:6px;padding:0}
+html[data-theme=summit] :is(.seg button,.chip,.legacy .chip){background:#fff;border:1.5px solid #16222E;border-radius:8px;color:#16222E}
+html[data-theme=summit] :is(.seg button[aria-pressed=true],.chip[aria-pressed=true],.legacy .chip.on){background:#16222E;color:#fff}
+html[data-theme=summit] :is(.inp,.sel,.tog,.thm){background:#fff;border:1.5px solid #16222E;border-radius:8px}
+html[data-theme=summit] .trk{border:1.5px solid #16222E;border-radius:2px;height:10px}
+html[data-theme=summit] .trk .f{border-radius:0}
+html[data-theme=summit] :is(.rc.W,.pill.ok,.legacy .res.W){background:#DDF2E7}html[data-theme=summit] :is(.rc.L,.legacy .res.L){background:#F8DEDE}
+html[data-theme=summit] .tags span{background:#fff;border:1px solid #16222E;color:#16222E;border-radius:6px}
+html[data-theme=summit] .legacy .chart polyline[stroke="#f2c84b"]{stroke:#C98A00}html[data-theme=summit] .legacy .chart polyline[stroke="#7be08f"]{stroke:#1E7F55}html[data-theme=summit] .legacy .chart polyline[stroke="#7cc4ff"]{stroke:#2E6DB4}
+
+/* ===== Terminal = Retro on dark: window cards, pixel headline, grain + faint scanlines, mono numbers ===== */
+html[data-theme=terminal]{--bg:#0D0F12;--s1:#15181D;--s2:#1C2027;--s3:#2B313B;--line:#262B34;--tx:#E9EDF2;--soft:#8D96A3;--dim:#59616E;
+  --grn:#3DDC84;--red:#FF5D6C;--amb:#FFC24B;--ice:#5AA9FF;--beak:#FF6FB5;--hf:'Pixelify Sans',ui-monospace,monospace;--mf:'Geist Mono',ui-monospace,monospace}
+html[data-theme=terminal] body{background:#0D0F12 repeating-linear-gradient(0deg,#ffffff05 0 1px,#0000 1px 3px)}
+html[data-theme=terminal] body::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:4;opacity:.07;mix-blend-mode:screen;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+html[data-theme=terminal] .hd{background:#0D0F12ee;border-bottom:1.5px solid #3A414D}
+html[data-theme=terminal] .tb{background:#111418f2;border-top:1.5px solid #3A414D}
+html[data-theme=terminal] .tb button[aria-pressed=true] svg{color:var(--beak)}
+html[data-theme=terminal] .lt h1{font-family:var(--hf);font-weight:700;font-size:48px;line-height:.95;letter-spacing:-1px;color:#F2F5F9;text-shadow:0 0 18px #5AA9FF33}
+html[data-theme=terminal] .lt h1::after{content:"_";color:var(--beak);animation:blink 1.1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+html[data-theme=terminal] :is(.sh h2,.pgh h3,.wm,.mid .sc,.pke b,.tl b){font-family:var(--hf);font-weight:700}
+html[data-theme=terminal] :is(.ml b,.pkm,.sbg span,.pr .e b,.pw .v b,.wb .wbl b,.lnt span,.pt span,.uchip b,.gap .n){font-family:var(--mf)}
+html[data-theme=terminal] :is(.gc,.box,.pl,.sb,.tl,.empty,.legacy .panel,.legacy .stat,.legacy .recbar,.legacy .psec,.legacy .pp-game,.legacy .today-rec,.legacy .team-hero,.legacy .mcard){background:#15181D;border:1.5px solid #3A414D;border-radius:10px;box-shadow:7px 7px 0 -1.5px #0D0F12,7px 7px 0 0 #3A414D}
+html[data-theme=terminal] :is(.gc,.pl,.sb,.legacy .panel)::before{content:"";display:block;height:20px;border-bottom:1.5px solid #3A414D;background:radial-gradient(circle,#FF6FB5 3.5px,#0000 4px) 10px 50%/14px 14px no-repeat,radial-gradient(circle,#FFC24B 3.5px,#0000 4px) 24px 50%/14px 14px no-repeat,radial-gradient(circle,#5AA9FF 3.5px,#0000 4px) 38px 50%/14px 14px no-repeat,#1C2027}
+html[data-theme=terminal] .legacy .panel{padding-top:0}html[data-theme=terminal] .legacy .panel h2{padding-top:12px}
+html[data-theme=terminal] .gc.pick{border-color:#FF6FB5;box-shadow:7px 7px 0 -1.5px #0D0F12,7px 7px 0 0 #FF6FB5}
+html[data-theme=terminal] .gc.watching{border-color:#FFC24B;box-shadow:7px 7px 0 -1.5px #0D0F12,7px 7px 0 0 #FFC24B}
+html[data-theme=terminal] .ban{border-bottom:1.5px solid #3A414D}
+html[data-theme=terminal] .pk{background:#101317;box-shadow:inset 0 0 0 1.5px #3A414D;border-radius:8px}
+html[data-theme=terminal] .seg{background:none;gap:6px;padding:0}
+html[data-theme=terminal] :is(.seg button,.chip,.legacy .chip){background:#15181D;border:1.5px solid #3A414D;border-radius:8px;color:#C9D0DA}
+html[data-theme=terminal] :is(.seg button[aria-pressed=true],.chip[aria-pressed=true],.legacy .chip.on){background:#E9EDF2;color:#0D0F12;border-color:#E9EDF2}
+html[data-theme=terminal] :is(.inp,.sel,.tog,.thm){background:#15181D;border:1.5px solid #3A414D;border-radius:8px}
+html[data-theme=terminal] .trk{border:1.5px solid #3A414D;border-radius:2px;height:10px}
+html[data-theme=terminal] .trk .f{border-radius:0}
+html[data-theme=terminal] .tags span{background:#15181D;border:1px solid #3A414D;color:#C9D0DA;border-radius:6px}
+html[data-theme=terminal] .tagb{color:var(--beak);border-color:#FF6FB566}
 /* theme switch button */
 .thm{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;padding:6px 10px;border-radius:999px;background:var(--s2);color:var(--tx)}
 html[data-theme=sticker] .thm{background:#fff;border:2px solid var(--ink);box-shadow:2px 2px 0 var(--ink)}
@@ -1091,11 +1149,11 @@ document.addEventListener('input', e => {
   const h1 = where(location.hash).sub === 'h1'; (h1 ? BU.h1 : BU.cbb).q = e.target.value;
   document.getElementById('b-cards').innerHTML = cbbCards(h1);     // redraw the cards only, so the box keeps focus
 });
-const THEMES = [['sticker', 'Sticker'], ['night', 'Night'], ['glow', 'Glow'], ['sky', 'Sky'], ['giga', 'Peak'], ['collider', 'Dune'], ['tavus', 'Retro'], ['blended', 'Horizon'], ['huly', 'Neon'], ['chutes', 'Prism'], ['critter', 'Doodle']];
+const THEMES = [['summit', 'Summit'], ['terminal', 'Terminal'], ['tavus', 'Retro'], ['giga', 'Peak'], ['sticker', 'Sticker'], ['night', 'Night'], ['glow', 'Glow'], ['huly', 'Neon']];   // round 2 (Dec 16): Sky, Dune, Horizon, Prism, Doodle dropped
 const setTheme = k => { document.documentElement.dataset.theme = k; try { localStorage.setItem('bp-theme', k); } catch (e) {}
   document.getElementById('b-thmn').textContent = (THEMES.find(t => t[0] === k) || THEMES[0])[1];
-  document.querySelector('meta[name=theme-color]').content = {sticker:'#EAF4FB', night:'#000000', glow:'#05060A', sky:'#BCDDFF', giga:'#BFCEDC', collider:'#F6B98C', tavus:'#EFEDE6', blended:'#D9D3FF', huly:'#07080C', chutes:'#000000', critter:'#F3EBDD'}[k] || '#000'; };
-setTheme(document.documentElement.dataset.theme || 'sticker');
+  document.querySelector('meta[name=theme-color]').content = {sticker:'#EAF4FB', night:'#000000', glow:'#05060A', sky:'#BCDDFF', giga:'#BFCEDC', collider:'#F6B98C', tavus:'#EFEDE6', blended:'#D9D3FF', huly:'#07080C', chutes:'#000000', critter:'#F3EBDD', summit:'#BFCEDC', terminal:'#0D0F12'}[k] || '#000'; };
+setTheme(THEMES.some(t => t[0] === document.documentElement.dataset.theme) ? document.documentElement.dataset.theme : 'summit');
 document.getElementById('b-thm').onclick = () => { const i = THEMES.findIndex(t => t[0] === document.documentElement.dataset.theme); setTheme(THEMES[(i + 1) % THEMES.length][0]); };
 
 /* rating panel: stars + tags + note per look, saved on this device; "Copy results" makes a ranked list to paste back */
