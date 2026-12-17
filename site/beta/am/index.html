@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#F5F5F7">
+  <title>Bet Penguin</title>
+  <!-- Beta (Dec 16 2026): the LIVE site's exact layout (same index markup, app.js, styles.css + bp.css) with one light,
+       Apple Music-simple skin on top: white / light grey, green as the only accent, system font, soft rounded cards,
+       a green gradient "spark" on picks and highlights only. -->
+  <script>(() => { const f = window.fetch.bind(window); window.fetch = (u, o) => f(typeof u === 'string' && /^data\//.test(u) ? '../../' + u : u, o); })();</script>
+  <link rel="stylesheet" href="../../styles.css?v=11">
+  <link rel="stylesheet" href="../../bp.css?v=11">
+  <style>
+:root{--on-acc:#fff;--deep:#F5F5F7;--deep-2:#FFFFFF;--acc-shadow:transparent;
+  --bg:#F5F5F7;--panel:#FFFFFF;--panel-2:#F2F2F7;--line:#E5E5EA;--line-2:#D1D1D6;--card:#fff;
+  --text:#1D1D1F;--muted:#6E6E73;--dim:#86868B;
+  --green:#12813C;--green-bg:#E9F7EF;--red:#E5484D;--red-bg:#FDECEC;--amber:#B86E00;--amber-bg:#FFF4E0;--blue:#0A7AFF;--blue-bg:#E8F1FF;
+  --violet:#12813C;--violet-bg:#EEF9F2;--violet-line:#16A34A;
+  --spark:linear-gradient(135deg,#22C55E 0%,#10B981 55%,#14B8A6 100%);
+  --radius:14px;--sh:0 1px 2px rgba(0,0,0,.04),0 6px 20px -10px rgba(0,0,0,.18);
+  --px:inherit;--vt:inherit;--bc:inherit;--mono:inherit;color-scheme:light}
+html,body{background:#F5F5F7!important}
+body{background-image:none!important;color:var(--text)}
+body::after{display:none!important}
+*{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display",Inter,"Helvetica Neue",system-ui,sans-serif!important;
+  text-shadow:none!important;text-transform:none!important;font-style:normal!important;letter-spacing:normal!important}
+.num,td.num,.gc-score,.pred,.score,.sb-v,.n2-big,.fcard .sc{font-variant-numeric:tabular-nums}
+a{color:var(--green)}
+
+/* ticker: a quiet grey strip */
+.ticker{background:#fff!important;border-bottom:1px solid var(--line)!important;color:var(--muted)!important;font-size:12px!important}
+.ticker b{color:var(--text)!important;font-weight:600!important}
+.ticker u{background:transparent!important;color:var(--green)!important;text-decoration:none!important;font-weight:700!important}
+.ticker i{color:var(--line-2)!important}
+
+/* header: frosted white, segmented sport control, text sub tabs */
+.topbar{background:rgba(255,255,255,.82)!important;-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);border-bottom:1px solid var(--line)!important;box-shadow:none!important}
+.brand{color:var(--text)!important;font-weight:800!important;font-size:20px!important;gap:9px!important}
+.brand b,.brand span{color:var(--text)!important;font-weight:800!important}
+.brand-logo{display:none!important}
+.brand::before{content:"";width:26px;height:26px;border-radius:8px;background:var(--spark);box-shadow:0 4px 12px -4px #16A34A88;flex:none;
+  -webkit-mask:radial-gradient(circle at 50% 62%,#0000 5px,#000 5.5px);mask:radial-gradient(circle at 50% 62%,#0000 5px,#000 5.5px)}
+#sports.tabs{background:#E9E9EE!important;border-radius:10px!important;padding:2px!important;gap:2px!important;border:0!important}
+#sports.tabs a{transform:none!important;background:transparent!important;border:0!important;border-radius:8px!important;box-shadow:none!important;color:var(--text)!important;font-weight:600!important;font-size:14px!important;padding:7px 16px!important}
+#sports.tabs a > *{transform:none!important}
+#sports.tabs a.active{background:#fff!important;box-shadow:0 1px 3px rgba(0,0,0,.12),0 0 0 .5px rgba(0,0,0,.04)!important;color:var(--text)!important}
+#sports.tabs a .sdot,#sports .sdot{background:#C7C7CC!important;box-shadow:none!important}
+#sports a.has-picks .sdot{background:#22C55E!important}
+.subtabs{background:transparent!important;border:0!important}
+.subtabs a{color:var(--muted)!important;background:transparent!important;border:0!important;box-shadow:none!important;transform:none!important;font-weight:600!important;font-size:14.5px!important;border-radius:0!important}
+.subtabs a.active{color:var(--text)!important;box-shadow:inset 0 -2.5px 0 #22C55E!important}
+.updated{color:var(--dim)!important;font-size:11.5px!important;transform:none!important}
+
+/* page titles: big, bold, sentence case */
+.page-head h1{color:var(--text)!important;font-weight:800!important;font-size:30px!important;transform:none!important}
+.page-head h1 em{color:transparent!important;background:var(--spark);-webkit-background-clip:text;background-clip:text}
+.page-head .sub{color:var(--muted)!important;transform:none!important;font-size:13.5px!important}
+.tag{background:var(--panel-2)!important;color:var(--muted)!important;border:0!important;border-radius:6px!important;font-weight:600!important}
+.page-head h1 .tag.beta{background:var(--green-bg)!important;color:var(--green)!important}
+.panel h2{color:var(--text)!important;font-weight:700!important;transform:none!important}
+.panel h2 small{color:var(--muted)!important;transform:none!important}
+
+/* surfaces */
+.card,.panel,.stat,.mcard,.plays,.team-hero,.pp-game,.pr-wrap,.recbar.sb,.today-rec,.fcard,.ptile,button.ptile,.pgbar{background:#fff!important;border:0!important;border-radius:16px!important;box-shadow:var(--sh)!important}
+.result-row,.rankbox,.ffrow,.h1m,.n2-g,.gc-out,.gc-watch{border-color:var(--line)!important;border-radius:12px!important}
+.card:hover,.fcard:hover,.ptile:hover{box-shadow:0 1px 2px rgba(0,0,0,.05),0 10px 28px -12px rgba(0,0,0,.24)!important;transform:none!important}
+.card-top,.stat .k,th,.cols-head,.gc-head,.gc-mhead,.h1m-head,.mk-label,.ob-label,.gc-out .h{color:var(--muted)!important;font-weight:600!important;font-size:12px!important;transform:none!important}
+.stat .v{color:var(--text)!important;font-weight:700!important}
+.stat.accent{background:#fff!important;box-shadow:inset 0 0 0 1.5px #22C55E,var(--sh)!important}
+.stat.accent .v{color:var(--green)!important}
+td{border-color:var(--line)!important}
+.tname,.gc-team .tname,.team-row .tname{color:var(--text)!important;font-weight:600!important;transform:none!important}
+.tname .rk,.gc-rk{color:var(--dim)!important;font-weight:500!important}
+.gc-score{color:var(--text)!important;font-weight:700!important}
+.gc-team.bet-side .gc-score{color:var(--green)!important}
+.gc-mrow{border-color:var(--line)!important}
+.logo,.n2-team .logo,.pr-team .logo,.bb img,.mrow img,.ptile img,.fcard .tm img{border-radius:8px}
+
+/* the spark: official picks */
+.card.official{box-shadow:0 0 0 1.5px #22C55E,var(--sh)!important}
+.official-banner{background:linear-gradient(135deg,#F0FBF4,#E6F7EE)!important;border:0!important;border-radius:12px!important;box-shadow:inset 3px 0 0 #22C55E!important}
+.ob-label{color:var(--green)!important;font-weight:700!important}
+.ob-pick{color:var(--text)!important;font-weight:800!important;transform:none!important}
+.ob-meta{color:var(--muted)!important}
+.official-banner.beta-pick{background:linear-gradient(135deg,#F0FBF4,#E6F7EE)!important}
+.chip{background:#fff!important;border:1px solid var(--line)!important;box-shadow:none!important;color:var(--text)!important;border-radius:999px!important;font-weight:600!important}
+.chip.on,.seg button.on{background:var(--text)!important;color:#fff!important;border-color:var(--text)!important}
+.seg button{border-radius:999px!important}
+.select,.search{background:#fff!important;border:1px solid var(--line)!important;color:var(--text)!important;border-radius:999px!important;box-shadow:none!important}
+.res{border-radius:6px!important;font-weight:700!important}
+.res.W{background:var(--green-bg)!important;color:var(--green)!important}.res.L{background:var(--red-bg)!important;color:var(--red)!important}
+.gc-bar,.meter,.calib{background:var(--panel-2)!important;border-radius:999px!important}
+.gc-bar .fav{background:var(--spark)!important}.gc-bar .dog{background:#D1D1D6!important}
+
+/* NHL cards */
+.card.n2.picked{box-shadow:0 0 0 1.5px #22C55E,var(--sh)!important}
+.card.n2.watching{box-shadow:0 0 0 1.5px #F5B342,var(--sh)!important}
+.n2-hero{background:linear-gradient(90deg,color-mix(in srgb,var(--ca) 14%,#fff),#fff 40%,#fff 60%,color-mix(in srgb,var(--ch) 14%,#fff))!important;border-color:var(--line)!important}
+.n2-team b,.n2-big,.n2-gn,.pr-team b{color:var(--text)!important;transform:none!important}
+.n2-team span:not(.tag){color:var(--muted)!important;transform:none!important}
+.n2-big .lead{color:var(--green)!important}
+.n2-st.pick{background:var(--spark)!important;color:#fff!important}
+.n2-st.watch{background:var(--amber-bg)!important;color:var(--amber)!important}
+.n2-chip{background:var(--green-bg)!important;border:0!important;color:var(--text)!important;border-radius:999px!important}
+.n2-chips-h,.gc-watch .h{color:var(--amber)!important;transform:none!important}
+.n2-chips-h.lk{color:var(--green)!important}
+.n2-pill.exp,.pr-luck.un{background:var(--amber-bg)!important;color:var(--amber)!important}
+.pr-luck.lk{background:var(--blue-bg)!important;color:var(--blue)!important}
+.gc-watch{background:#FFFAF0!important}
+
+/* Picks section (collapsible) + play rows */
+.psec{background:transparent!important}
+.psec.compact button.ph2,.ph2{background:var(--spark)!important;border:0!important;border-radius:16px!important;box-shadow:0 8px 22px -10px #16A34A99!important;animation:none!important;color:#fff!important}
+.ph2 h2,.psec.compact button.ph2 h2{color:#fff!important;font-weight:800!important;transform:none!important}
+.ph2 .sum,.psec.compact button.ph2 .pc{color:#ffffffd9!important;transform:none!important}
+.ph2 .sum b,.psec.compact button.ph2 .pc b{color:#fff!important}
+.ph2 .car,.psec.compact button.ph2 .car{background:rgba(255,255,255,.22)!important;color:#fff!important;border:0!important;box-shadow:none!important;border-radius:999px!important;transform:none!important}
+.pgh h3,.pgbar .pgt{color:var(--text)!important;font-weight:700!important;transform:none!important}
+.pgh h3 span,.pgbar .pgt span,.pgh .n,.pgh .sw,.pgbar .n,.pgbar .pgb,.pgbar .pgc{color:var(--muted)!important;transform:none!important}
+.pgbar .pgb em{color:var(--green)!important;font-weight:700!important}
+.bb{clip-path:none!important;background:#fff!important;border:0!important;border-radius:14px!important;box-shadow:var(--sh)!important}
+.bb .t{color:var(--text)!important;font-weight:700!important;transform:none!important}
+.bb .s,.bb .s b{color:var(--muted)!important}
+.bb .e{color:var(--green)!important;font-weight:800!important}
+.bb .e small{color:var(--dim)!important;transform:none!important}
+.bb.empty-play{color:var(--muted)!important}
+.st{transform:none!important;border-radius:6px!important;font-weight:700!important;border:0!important}
+.st.locked,.st.pick{background:var(--green-bg)!important;color:var(--green)!important}
+.st.W{background:var(--green-bg)!important;color:var(--green)!important}.st.L{background:var(--red-bg)!important;color:var(--red)!important}.st.P{background:var(--panel-2)!important;color:var(--muted)!important}
+.mrow{border-bottom:1px solid var(--line)!important;background:#fff!important;color:var(--text)!important}
+.mrow:hover{background:#FAFAFA!important}
+.mrow .mp{color:var(--text)!important;font-weight:600!important;transform:none!important}
+.mrow .mo,.mrow .mg{color:var(--muted)!important}
+.mrow .me{color:var(--green)!important;font-weight:700!important}
+.mrow .me.L{color:var(--red)!important}.mrow .me.P{color:var(--muted)!important}
+.tp5{background:var(--spark)!important;color:#fff!important;border-radius:5px!important;transform:none!important}
+.ptime,.pstack .pgame{color:var(--muted)!important;transform:none!important}
+.swipe.mini,.pstack{background:#fff!important;border-radius:14px!important;box-shadow:var(--sh)!important;overflow:hidden}
+
+/* game of the night */
+.gotn .lbl{color:var(--green)!important;font-weight:700!important;transform:none!important}
+.fcard{overflow:hidden}
+.fcard .hd{background:transparent!important;color:var(--muted)!important;transform:none!important;border-color:var(--line)!important}
+.fcard .tm b{color:var(--text)!important;transform:none!important}
+.fcard .tm span,.fcard .sc small,.fcard .why{color:var(--muted)!important;transform:none!important}
+.fcard .sc{color:var(--text)!important}
+.fcard .sc .w{color:var(--green)!important}
+.fcard .why b{color:var(--text)!important}
+.fcard .wpb{transform:none!important;border-radius:999px!important;overflow:hidden}
+
+/* scoreboards */
+.sb-h{border-color:var(--line)!important}
+.sb-t{transform:none!important;background:transparent!important;color:var(--text)!important;font-weight:800!important;font-size:15px!important;padding:0!important}
+.sb-live,.sb-k,.sb-m{color:var(--muted)!important;transform:none!important}
+.sb-go{color:var(--green)!important;transform:none!important;font-weight:600!important}
+.sb-v b{color:var(--text)!important}
+.sb-v i.pos{color:var(--green)!important}.sb-v i.neg{color:var(--red)!important}
+.today-rec .tr-v b,.today-rec .tr-r>span:first-child{color:var(--text)!important;transform:none!important}
+.recbar.sbday .sbday-d summary,.today-rec .tr-d summary{color:var(--green)!important;transform:none!important}
+
+/* props + power */
+.pp-mkt{background:#E9E9EE!important;border:0!important;border-radius:10px!important;box-shadow:none!important;padding:2px!important}
+.pp-mkt .pp-mt{background:transparent!important;color:var(--text)!important;border:0!important;border-radius:8px!important;transform:none!important;font-weight:600!important}
+.pp-mkt .pp-mt.on{background:#fff!important;box-shadow:0 1px 3px rgba(0,0,0,.12)!important}
+.pp-gh{color:var(--text)!important;transform:none!important;border-color:var(--line)!important}
+.pp-side.on{background:var(--green-bg)!important;border-color:transparent!important;color:var(--green)!important}
+.pp-lock{background:var(--spark)!important;color:#fff!important}
+.pp-rank.top{color:var(--green)!important}
+tr[id^="prop-"].hot td{background:#F3FBF6!important}
+
+/* final-score bars */
+.fsb{background:var(--panel-2)!important;border-color:var(--line)!important;border-radius:12px!important}
+.fsb-t b,.fsb-n,.fsb-k,.fsb-p{color:var(--text)!important;transform:none!important}
+.fsb-t.w b{color:var(--green)!important}
+
+/* charts drawn with dark-theme colours inside app.js */
+svg.chart line[stroke="#1f2b38"]{stroke:#E5E5EA}
+svg.chart polyline[stroke="#f2c84b"]{stroke:#E0A100}
+svg.chart polyline[stroke="#7be08f"]{stroke:#16A34A}
+svg.chart polyline[stroke="#7cc4ff"]{stroke:#0A7AFF}
+.legend i[style*="#f2c84b"]{background:#E0A100!important}.legend i[style*="#7be08f"]{background:#16A34A!important}.legend i[style*="#7cc4ff"]{background:#0A7AFF!important}
+.heat{color:var(--text)!important}
+.flash{animation:none}
+.footer{color:var(--dim)!important}
+.ph2 .pc,.psec.compact button.ph2 .pc{background:rgba(255,255,255,.18)!important;border:0!important;box-shadow:none!important}
+.pp-rank,.pp-rank.top{background:transparent!important}
+.sb-go{color:#0F6E33!important}
+  </style>
+</head>
+<body>
+  <div class="ticker" id="ticker"></div>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="#/"><img class="brand-logo" src="../../hoop-penguin.png" alt="" height="52"><span>Bet<b> Penguin</b></span></a>
+      <nav class="tabs" id="sports">
+        <a href="#/" data-sport="home"><span>Home</span></a>
+        <a href="#/cbb/picks" data-sport="cbb"><span>Hoops</span></a>
+        <a href="#/nhl" data-sport="nhl"><span>NHL</span></a>
+      </nav>
+    </div>
+    <nav class="subtabs" id="tabs" hidden>
+      <div class="updated" id="updated"></div>
+    </nav>
+  </header>
+  <main id="app" class="container"><div class="loading">Loading…</div></main>
+  <footer class="footer container" id="footer">
+    Official picks = v3 (box-score ratings blended with v2) bets at 60%+ to cover, 1U each at −110. Benchmarks: v2 = XGBoost on KenPom, rest &amp; form · Formula = KenPom efficiency × tempo.
+    Lines from The Odds API (consensus home spread). Logos © ESPN. Not betting advice.
+  </footer>
+  <script src="../../app.js?v=11"></script>
+</body>
+</html>
