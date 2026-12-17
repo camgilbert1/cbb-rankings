@@ -795,13 +795,13 @@ function gameCard(g, showDate = false) {
     banner += `<div class="official-banner">
       <div class="ob-top"><span class="ob-label">OFFICIAL PICK · ATS</span>${retroTag(bet)}${pickChip(g, 'ats')}</div>
       <div class="ob-pick">${esc(bet.label)}</div>
-      <div class="ob-meta num">${fmt(bet.prob * 100, 0)}% to cover · edge ${fmt(bet.edge)} · ${fmt(bet.units, 0)}U</div></div>`;
+      <div class="ob-meta num">${fmt(shownProb(bet.prob, 'ats') * 100, 0)}% to cover · edge ${fmt(bet.edge)} · ${fmt(bet.units, 0)}U</div></div>`;
   }
   if (ouBet) {
     banner += `<div class="official-banner">
       <div class="ob-top"><span class="ob-label">OFFICIAL PICK · O/U</span>${retroTag(ouBet)}${pickChip(g, 'ou')}</div>
       <div class="ob-pick">${esc(ouBet.label)}</div>
-      <div class="ob-meta num">${fmt(ouBet.prob * 100, 0)}% · edge ${fmt(ouBet.edge)} pts · ${fmt(ouBet.units, 0)}U</div></div>`;
+      <div class="ob-meta num">${fmt(shownProb(ouBet.prob, 'ou') * 100, 0)}% · edge ${fmt(ouBet.edge)} pts · ${fmt(ouBet.units, 0)}U</div></div>`;
   }
   // Collapsible model breakdown: how v3's two halves see the margin and the total
   let breakdown = '';
@@ -870,10 +870,10 @@ function renderPicks() {
         <span class="tag mk-${mk}">${MARKETS[mk].label}</span>
         <span class="pr-main"><span class="pr-pick">${esc(shortPick(g, mk, b))} ${pickChip(g, mk)}</span>
           <span class="pr-sub">${esc(etTime(g.time).replace(' ET', ''))} · ${esc(shortName(g.away))} ${g.neutral ? 'vs' : '@'} ${esc(shortName(g.home))}</span></span>
-        <span class="pr-prob num">${fmt(b.prob * 100, 0)}%</span></button>`).join('')}</div></details>` : '';
+        <span class="pr-prob num">${fmt(shownProb(b.prob, mk) * 100, 0)}%</span></button>`).join('')}</div></details>` : '';
   $app.innerHTML = `
     <div class="page-head"><div><h1>${ui.date === S.meta.today ? "Tonight's Games" : 'Games'}</h1>
-      <div class="sub">${niceDate(ui.date, { weekday: 'long', month: 'long', day: 'numeric' })} · ${day.length} games · official picks are v3 bets at ${fmt((S.meta.bet_threshold || .6) * 100, 0)}%+ to cover</div></div>
+      <div class="sub">${niceDate(ui.date, { weekday: 'long', month: 'long', day: 'numeric' })} · ${day.length} games · official picks are v3 bets the model rates ${fmt((S.meta.bet_threshold || .6) * 100, 0)}%+ · % shown is the track-record chance</div></div>
       <select class="select" id="date">${dates.map(d => `<option value="${d}" ${d === ui.date ? 'selected' : ''}>${niceDate(d)}</option>`).join('')}</select></div>
     ${v3Ran ? '' : `<div class="notice">v3 picks unavailable for this day${S.meta.box_through ? ` (box-score data through ${esc(niceDate(S.meta.box_through))})` : ''}.</div>`}
     ${playsBar}
@@ -927,7 +927,7 @@ function h1Card(g, showDate = false) {
   const banner = p ? `<div class="official-banner h1-banner">
       <div class="ob-top"><span class="ob-label">OFFICIAL 1H O/U</span>${pickChip(g, 'h1')}</div>
       <div class="ob-pick">1H ${p.over ? 'OVER' : 'UNDER'} ${fmt(p.line, 1)}</div>
-      <div class="ob-meta num">${fmt(p.prob * 100, 0)}% · gap ${fmt(p.edge, 1)} pts · 1U · ${esc(p.src)}</div></div>` : '';
+      <div class="ob-meta num">${fmt(shownProb(p.prob, 'h1') * 100, 0)}% · gap ${fmt(p.edge, 1)} pts · 1U · ${esc(p.src)}</div></div>` : '';
   const full = v3 && has(v3.home) ? `<details class="gc-more"><summary><span class="caret">▾</span> Full game</summary>
       <div class="blendbar">v3 ${esc(shortName(v3.margin >= 0 ? g.home : g.away))} by <b class="num">${fmt(Math.abs(v3.margin))}</b> · total <b class="num">${fmt(v3.home + v3.away)}</b>
         ${has(g.spread) ? ` · market ${esc(shortName(g.home))} ${fmtLine(g.spread)}` : ''}${has(g.total_line) ? ` · O/U ${fmt(g.total_line)}` : ''}</div></details>` : '';
@@ -946,6 +946,14 @@ function normCdf(z) {                            // Abramowitz-Stegun 7.1.26
   const y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-z * z / 2);
   return z >= 0 ? (1 + y) / 2 : (1 - y) / 2;
 }
+/* Honest display chance (Dec 17 2026). The bet rule's probability (Phi(gap / scatter)) treats the model's whole gap vs
+   the line as real; graded games say only part of it holds up. Shown % = Phi(beta * z), z = the rule's z-score.
+   Display only: which games are picks is unchanged (still the rule's 60% / 55%). Models tab and calibration panels
+   keep the rule's number. beta: ATS 0.30 (live 0.37, 2025-26 0.25), O/U 0.07 (live 0.05, past seasons 0.04-0.10),
+   1H 0.47 (best 1H width ~20.7 vs 9.76). */
+const SHOW_BETA = { ats: 0.30, ou: 0.07, h1: 0.47 };
+function normInv(p) { let lo = -8, hi = 8; for (let i = 0; i < 50; i++) { const m = (lo + hi) / 2; normCdf(m) < p ? lo = m : hi = m; } return (lo + hi) / 2; }
+const shownProb = (p, mk) => normCdf(SHOW_BETA[mk] * normInv(p));
 const normInvGap = () => {                       // smallest gap that reaches the threshold (for labels)
   let lo = 0, hi = 30;
   for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; normCdf(m / H1_OU_SCATTER) < H1_OU_THRESHOLD ? lo = m : hi = m; }
@@ -1094,7 +1102,7 @@ function h1PlaysBar(day, ui) {
       <span class="tag mk-ou">1H O/U</span>
       <span class="pr-main"><span class="pr-pick">${p.over ? 'OVER' : 'UNDER'} ${fmt(p.line, 1)} ${pickChip(g, 'h1')}</span>
         <span class="pr-sub">${esc(etTime(g.time).replace(' ET', ''))} · ${esc(shortName(g.away))} ${g.neutral ? 'vs' : '@'} ${esc(shortName(g.home))} · ${esc(p.src === 'consensus' ? 'Consensus' : p.src)}</span></span>
-      <span class="pr-prob num">${fmt(p.prob * 100, 0)}%</span></button>`).join('')}</div></details>`;
+      <span class="pr-prob num">${fmt(shownProb(p.prob, 'h1') * 100, 0)}%</span></button>`).join('')}</div></details>`;
 }
 
 /* ================= MODELS (analysis of every model's bets) ================= */
@@ -1536,12 +1544,12 @@ function cbbPlays(mk, day = S.meta.today) {
     if (mk === 'h1') {
       const p = h1Pick(g); if (!p) return null;
       return { start: g.time, go, logo: g.home.logo, pick: `${p.over ? 'Over' : 'Under'} ${fmt(p.line)} · 1H`, price: -110, game, time, showGame: true,
-        note: `${p.src} line · ${fmt(p.edge)} pts`, edge: pctS(p.prob), small: 'model', status: p.result || 'pick', w: p.prob };
+        note: `${p.src} line · ${fmt(p.edge)} pts`, edge: pctS(shownProb(p.prob, 'h1')), small: 'model', status: p.result || 'pick', w: p.prob };
     }
     const b = betOf(g, OFFICIAL, mk); if (!b) return null;
     const r = betResult(g, OFFICIAL, mk), t = mk === 'ats' ? sideOf(g, b.side) : g.home;
     return { start: g.time, go, logo: t.logo, pick: b.label.replace(t.name || '§', shortName(t)), price: -110, game, time,
-      note: `edge ${fmt(b.edge)}${mk === 'ou' ? ' pts' : ''}`, edge: pctS(b.prob), small: mk === 'ats' ? 'to cover' : 'model', status: r || 'pick', w: b.prob };
+      note: `edge ${fmt(b.edge)}${mk === 'ou' ? ' pts' : ''}`, edge: pctS(shownProb(b.prob, mk)), small: mk === 'ats' ? 'to cover' : 'model', status: r || 'pick', w: b.prob };
   }).filter(Boolean).sort(byStart);
 }
 function nhlPlaysLocked(day = nhlDay()) {
