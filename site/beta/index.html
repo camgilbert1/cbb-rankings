@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
-<meta name="theme-color" content="#000000">
+<meta name="theme-color" content="#EAF4FB">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title>Bet Penguin beta</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=DM+Mono:wght@500&family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
 <!-- Beta redesign (Dec 16 2026). Runs the live site's own app.js for data, pick logic, live scores and the
      Results / Team Ratings / Props pages, and draws Home, Games, 1H, NHL Games and Power itself.
      Team colours: colors.json (ESPN primary / alternate). -->
@@ -312,6 +312,79 @@ input,select{font:inherit;color:var(--tx)}
 .legacy .pp-side{font-weight:700;margin-right:6px}
 .legacy .pp-lock{font-size:10px;font-weight:800;color:var(--ice);margin-left:6px;text-transform:uppercase}
 .legacy .pr-intro{font-size:13px;margin:4px 4px 10px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* ===== sticker theme (Dec 16 2026): icy light, deep-navy ink borders + hard shadows ===== */
+:root{color-scheme:light;--bg:#EAF4FB;--s1:#FFFFFF;--s2:#F1F7FC;--s3:#D9E7F2;--line:#DCE8F1;--tx:#0E2238;--soft:#4E6880;--dim:#8DA2B5;
+  --grn:#13803F;--red:#C62F3B;--amb:#B86E00;--ice:#1F6FD1;--beak:#F2701E;--ink:#0E2238;--hoops:#FF7A2F;--puck:#3B8DFF;
+  --stk:2.5px solid var(--ink);--sh:4px 4px 0 var(--ink);--hf:'Bricolage Grotesque',Inter,system-ui,sans-serif;--mf:'DM Mono',ui-monospace,monospace}
+body{font-family:Inter,-apple-system,system-ui,sans-serif;background:var(--bg) radial-gradient(120% 60% at 100% 0%,#D3E9F8 0%,#0000 60%) fixed}
+.hd{background:#EAF4FBe6;border-bottom:var(--stk)}
+.wm,.lt h1,.sh h2,.pgh h3,.mid .sc,.pkl>b,.pke b,.tl b,.sp h3{font-family:var(--hf)}
+.lt h1{font-size:34px;letter-spacing:-1px}
+.tagb{color:var(--ink);background:#FFD84D;border:2px solid var(--ink);box-shadow:2px 2px 0 var(--ink)}
+.seg{background:none;padding:0;gap:8px;margin:16px 14px 4px}
+.seg button{background:#fff;border:2px solid var(--ink);border-radius:999px;color:var(--ink);box-shadow:2px 2px 0 var(--ink);min-height:36px;flex:0 0 auto}
+.seg button[aria-pressed=true]{background:var(--ink);color:#fff;box-shadow:2px 2px 0 var(--beak)}
+.tb{background:#fffffff2;border-top:var(--stk)}
+.tb button{color:var(--dim)}
+.tb button[aria-pressed=true]{color:var(--ink)}
+.tb button[aria-pressed=true] svg{color:var(--beak)}
+.gc,.box,.pl,.sb,.tl,.empty,.legacy .panel,.legacy .stat,.legacy .recbar,.legacy .psec,.legacy .pp-game,.legacy .today-rec,.legacy .team-hero,.legacy .mcard{border:var(--stk);box-shadow:var(--sh)}
+.gc{border-radius:20px}
+.gc.pick{box-shadow:5px 5px 0 var(--beak)}
+.gc.watching{box-shadow:5px 5px 0 #FFB340}
+.ban{border-bottom:var(--stk)}
+.lgw{background:#ffffffd9;box-shadow:inset 0 0 0 2px #0E223833}
+.lgw img{filter:none}
+.wp{border:2px solid var(--ink);height:10px;border-radius:6px;gap:0}
+.wp span{height:6px}
+.wp span+span{border-left:2px solid var(--ink)}
+.lnt,.pt,.gl,.tiles div{background:var(--s2)}
+.lnt span,.pt span{font-family:var(--mf);font-size:12.5px}
+.lnt span:nth-child(4n+1),.pt span:nth-child(4n+1),.lnt .h,.pt .h{font-family:Inter,system-ui,sans-serif}
+.pk{background:#FFFDF6;border:2px solid var(--ink);box-shadow:none}
+.trk{background:var(--s3);border:1.5px solid var(--ink);height:10px}
+.trk .be{background:var(--ink)}
+.ml b,.pkm,.sbg span,.pr .e b,.pw .v b,.wb .wbl b{font-family:var(--mf)}
+.pke b{color:var(--grn)}
+.chip{background:#fff;border:2px solid var(--ink);color:var(--ink);box-shadow:2px 2px 0 var(--ink)}
+.chip[aria-pressed=true]{background:var(--ink);color:#fff}
+.inp,.sel{background:#fff;border:2px solid var(--ink);box-shadow:2px 2px 0 var(--ink);color:var(--ink)}
+.tog{background:var(--s2);border:2px solid var(--ink);color:var(--ink)}
+.tags span{background:#FFF1C7;color:#7A4A00;border:1.5px solid #E7C66B}
+.rc.W{background:#D7F5E1;color:var(--grn)}.rc.L{background:#FBDDE0;color:var(--red)}
+.pill.ok{background:#D7F5E1}.pill.exp{background:#FFF1C7}
+.st.watch i{background:#FFB340}
+.pr{border-top:2px solid var(--line)}
+.pw{border-top:2px solid var(--line)}
+.legacy .chip{background:#fff;border:2px solid var(--ink)}
+.legacy .seg{background:none;gap:6px;padding:0}
+.legacy .chip.on{background:var(--ink);color:#fff}
+.legacy .select,.legacy .search{background:#fff;border:2px solid var(--ink);color:var(--ink)}
+.legacy th{color:var(--soft)}
+.legacy .num,.legacy .sb-v,.legacy .stat .v{font-family:var(--mf)}
+.legacy .stat .v,.legacy .panel h2{font-family:var(--hf)}
+.legacy .res.W{background:#D7F5E1}.legacy .res.L{background:#FBDDE0}
+.legacy .pp-mkt{background:none;gap:6px;padding:0}
+.legacy .pp-mt{background:#fff;border:2px solid var(--ink);color:var(--ink)}
+.legacy .pp-mt.on{background:var(--ink);color:#fff}
+.legacy tr.hot td{background:#E9F8EE}
+.legacy .chart polyline[stroke="#f2c84b"]{stroke:#D99A00}
+.legacy .chart polyline[stroke="#7be08f"]{stroke:#13803F}
+.legacy .chart polyline[stroke="#7cc4ff"]{stroke:#1F6FD1}
+/* home: units strip + big gaps */
+.ustrip{display:flex;gap:10px;overflow-x:auto;padding:14px 14px 4px;scrollbar-width:none}
+.uchip{flex:none;display:flex;flex-direction:column;gap:2px;padding:10px 14px;border:var(--stk);border-radius:16px;box-shadow:3px 3px 0 var(--ink);background:var(--c);color:#fff;min-width:118px}
+.uchip small{font-size:10.5px;font-weight:800;letter-spacing:.7px;text-transform:uppercase;opacity:.9}
+.uchip b{font-family:var(--mf);font-size:20px}
+.uchip span{font-size:11.5px;opacity:.9}
+.gap{display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border-top:2px solid var(--line)}
+.gap:first-child{border-top:0}
+.gap img{width:26px;height:26px;object-fit:contain;flex:none}
+.gap .x{flex:1;font-size:14px;font-weight:700}
+.gap .x span{display:block;font-size:12px;font-weight:500;color:var(--soft)}
+.gap .n{font-family:var(--mf);font-weight:800;font-size:16px;padding:4px 9px;border-radius:9px;border:2px solid var(--ink);background:#FFD84D}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -621,7 +694,16 @@ function homeView(){
     return `<div class="pgh"><h3>Game of the night</h3><span>${nh_ ? 'NHL' : 'College hoops'}</span></div>
       <div class="gotn"><button class="gc" style="display:block;width:100%" data-bgo="${GO.length - 1}">${ban({ca, ch, al:g.away.logo, hl:g.home.logo, an:g.away.name, hn:g.home.name, am: nh_ ? `power #${ra}` : `#${ra} · ${g.away.record || ''}`, hm: nh_ ? `power #${rh}` : `#${rh} · ${g.home.record || ''}`, sa: rnd(sa), sh: rnd(sh), lab: `PROJ · ${tm(g.time)}`})}
         <div class="bd">${wbar(pA, ca, ch, 'Win chance')}<div class="why"><b>Why:</b> ${E(why)} · ${E(line)}</div></div></button></div>`; }).join('');
-  return `${groups}${gotn}${recs}`;
+  // units strip (Hoops markets + NHL beta + props), biggest model-vs-market spread gaps tonight
+  const su = mk => mkStats(mk, S.games), H = (S.nhl && S.nhl.history) || [], nu = H.filter(p => p.result).reduce((t, p) => t + (p.units_won || 0), 0);
+  const pu = S.nhl ? ['props', 'props_pts', 'props_sv'].reduce((t, k) => t + (((S.nhl[k] || {}).record || {}).units || 0), 0) : 0;
+  const chipU = (c, k, u, sub) => `<div class="uchip" style="--c:${c}"><small>${k}</small><b>${sg(u, 1)}u</b><span>${E(sub)}</span></div>`;
+  const strip = `<div class="ustrip">${chipU('#F2701E', 'Hoops spread', su('ats').units, `${su('ats').w}-${su('ats').l} season`)}${chipU('#D9480F', 'Hoops total', su('ou').units, `${su('ou').w}-${su('ou').l} season`)}${chipU('#0E7C86', 'Hoops 1H', su('h1').units, `${su('h1').w}-${su('h1').l} season`)}${S.nhl ? chipU('#1F6FD1', 'NHL ' + (S.nhl.model_version || ''), nu, `${H.filter(p => p.result === 'W').length}-${H.filter(p => p.result === 'L').length} this model`) + chipU('#5B3FD1', 'NHL props', pu, 'beta') : ''}</div>`;
+  const gaps = cbbToday().filter(g => g[OFFICIAL] && hv(g.spread) && !g.final).map(g => ({g, d: -g[OFFICIAL].margin - g.spread})).sort((x, y) => Math.abs(y.d) - Math.abs(x.d)).slice(0, 5);
+  const gapList = gaps.length ? `<div class="pgh"><h3>Biggest gaps tonight</h3><span>v3 vs the spread</span></div><div class="sec"><div class="pl">${gaps.map(({g, d}) => { const side = d < 0 ? g.home : g.away;
+    GO.push({hash: '#/cbb/picks', id: cardId(g)});
+    return `<button class="gap" data-bgo="${GO.length - 1}">${side.logo ? `<img src="${E(side.logo)}" alt="" loading="lazy">` : ''}<div class="x">${E(side.name)}<span>${E(g.away.name)} @ ${E(g.home.name)} · market home ${fmtLine(g.spread)} · v3 home ${sg(-g[OFFICIAL].margin)}</span></div><span class="n">${Math.abs(d).toFixed(1)}</span></button>`; }).join('')}</div></div>` : '';
+  return `${strip}${groups}${gapList}${gotn}${recs}`;
 }
 
 /* ---------- render ---------- */
