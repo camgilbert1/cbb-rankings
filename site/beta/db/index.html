@@ -300,6 +300,18 @@ html[data-mode=dark] .chip.on .mut,html[data-mode=dark] .seg button.on .mut{colo
 html[data-mode=dark] svg.chart line[stroke="#1f2b38"]{stroke:#2C353E}
 html[data-mode=dark] .ph2 .car,html[data-mode=dark] .psec.compact button.ph2 .car{color:#0B1620!important}
 html[data-mode=dark] .pp-mkt .pp-mt.on{background:var(--line-2)!important}
+
+/* form fields follow the mode (date picker, search, sorts) */
+.select,.search,select,input[type=search],input[type=text]{background-color:var(--panel)!important;color:var(--text)!important;border:1px solid var(--line-2)!important}
+.select,select{-webkit-appearance:none!important;appearance:none!important;padding-right:30px!important;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238396A5' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")!important;
+  background-repeat:no-repeat!important;background-position:right 9px center!important;background-size:14px!important}
+.search::placeholder,input::placeholder{color:var(--dim)!important;opacity:1}
+select option{background:var(--panel);color:var(--text)}
+html[data-mode=dark] .gc-bar .fav{background:var(--blue)!important}
+html[data-mode=dark] .gc-bar .dog{background:#3A4550!important}
+html[data-mode=dark] .pp-mkt .pp-mt.on{color:var(--text)!important}
+html[data-mode=dark] .fsb-k{color:#0B1620!important}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
