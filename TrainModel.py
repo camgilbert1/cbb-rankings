@@ -12,6 +12,7 @@ Training data: workspace.default.ml_game_features
 """
 
 import pickle
+from statistics import NormalDist
 import base64
 import json
 import numpy as np
@@ -641,6 +642,12 @@ def generate_predictions(models, games, ratings_df, state, spreads=None, bet_par
                          bet_params=bet_params, totals=totals, ou_scatter=ou_scatter)
 
 
+# Win probability = Phi(margin / WIN_PROB_SD) (Dec 17 2026; was logistic(margin / 10), too timid: stated 80-90% won ~95%).
+# Log loss, logistic/10 -> Phi/11: replay 2024-25 0.5357 -> 0.5157, 2025-26 0.5347 -> 0.5197, live 2026-27 0.5081 -> 0.5041.
+# 11.0 is within ~0.002 of the best width in each set. Display only: no bet uses it.
+WIN_PROB_SD = 11.0
+
+
 def build_records(X, pred_margins, pred_totals, spreads, version, extras=None, bet_params=Betting.SCATTER_DEFAULT,
                   totals=None, ou_scatter=Betting.OU_SCATTER_DEFAULT, big_line_rule=False):
     """
@@ -654,7 +661,7 @@ def build_records(X, pred_margins, pred_totals, spreads, version, extras=None, b
         pred_margin, pred_total = float(pred_margin), float(pred_total)
         pred_home = (pred_total + pred_margin) / 2
         pred_away = (pred_total - pred_margin) / 2
-        win_prob = float(1 / (1 + np.exp(-pred_margin / 10)))
+        win_prob = NormalDist().cdf(pred_margin / WIN_PROB_SD)
 
         spread = spreads.get((name_key(game['home_team']), name_key(game['away_team'])))  # None = no line, 0 = pick 'em
         ats_edge = abs(pred_margin + spread) if spread is not None else None
