@@ -66,7 +66,7 @@ def build(model, out_players=()):
     def goals(o, p):
         return float(np.exp(model.intercept_ + coef['home'] * 0.5 + sum(coef[c] * o[c] for c in OWN) + sum(coef[c] * p[c] for c in OPP)))
 
-    tg = R.team_games()
+    tg = R.team_games(shooter_adj=False)          # site shows plain xG differential
     tg = tg[tg['game_id'].isin(cur['game_id']) & tg['gf'].notna()]
     per = tg.groupby('team_id').agg(gf_pg=('gf', 'mean'), ga_pg=('ga', 'mean'), xgf_pg=('xgf', 'mean'), xga_pg=('xga', 'mean'))
     rec = {}

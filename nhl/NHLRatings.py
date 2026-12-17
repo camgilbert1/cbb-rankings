@@ -71,14 +71,53 @@ def build_xg():
     pd.concat(out).to_parquet(os.path.join(ROOT, 'shot_xg.parquet'), index=False)
 
 
-def team_games():
-    """One row per team per game: xgf, xga (no empty-net shots), gf, ga (no shootout), opponent, home, date."""
+# Shooter talent (Dec 17 2026): the xG model only sees where / how a shot was taken, not who took it. Some players
+# finish above their xG year after year (player goals - xG, season to season correlation ~0.3; Boston's lineup +2 sd,
+# Pastrnak +55 goals over xG 2021-26). Each shot's xG is multiplied by 1 + (goals - xG) / (xG + SHOOTER_K) over the
+# shooter's earlier games (half-life SHOOTER_HL of his games; nothing from this game or later). Honest walk-forward,
+# 4 seasons: goal deviance 1.0758/1.1069/1.0283/1.0299 -> 1.0757/1.1065/1.0267/1.0296 (better every season),
+# raw win log loss 0.6556/0.6577/0.6782/0.6460 -> 0.6546/0.6575/0.6773/0.6463. Model ratings only; the power page's
+# xG differential column stays plain xG (team_games(shooter_adj=False)).
+SHOOTER_K = 30.0
+SHOOTER_HL = 300
+_SHOOTER_CACHE = {}
+
+
+def _shooter_xg(s):
+    """Shooter-talent-adjusted xG per (game_id, team_id) from non-empty-net shots s (shot_xg rows)."""
+    key = (len(s), float(s['xg'].sum()))
+    if key in _SHOOTER_CACHE:
+        return _SHOOTER_CACHE[key]
+    sh = pd.read_parquet(os.path.join(ROOT, 'shots.parquet'), columns=['game_id', 'event_id', 'shooter_id'])
+    g = pd.read_parquet(os.path.join(ROOT, 'games.parquet'), columns=['game_id', 'game_date'])
+    x = s.merge(sh, on=['game_id', 'event_id'], how='left').merge(g, on='game_id')
+    x['goal'] = (x['event'] == 'goal').astype(float)
+    sg = (x.groupby(['shooter_id', 'game_id', 'game_date']).agg(g=('goal', 'sum'), xg=('xg', 'sum')).reset_index()
+          .sort_values(['game_date', 'game_id']).reset_index(drop=True))
+    a = 1 - 0.5 ** (1 / SHOOTER_HL)
+    G, Xp = np.zeros(len(sg)), np.zeros(len(sg))
+    for _, idx in sg.groupby('shooter_id').indices.items():
+        ag = ax = 0.0
+        for i, gv, xv in zip(idx, sg['g'].values[idx], sg['xg'].values[idx]):
+            G[i], Xp[i] = ag, ax                       # before this game
+            ag, ax = ag * (1 - a) + gv, ax * (1 - a) + xv
+    sg['m'] = 1 + (G - Xp) / (Xp + SHOOTER_K)
+    x = x.merge(sg[['shooter_id', 'game_id', 'm']], on=['shooter_id', 'game_id'], how='left').fillna({'m': 1.0})
+    out = x.assign(xg=x['xg'] * x['m']).groupby(['game_id', 'team_id'])['xg'].sum().rename('xgf').reset_index()
+    _SHOOTER_CACHE.clear()
+    _SHOOTER_CACHE[key] = out
+    return out
+
+
+def team_games(shooter_adj=True):
+    """One row per team per game: xgf, xga (no empty-net shots; shooter-talent adjusted unless shooter_adj=False),
+    gf, ga (no shootout), opponent, home, date."""
     g = pd.read_parquet(os.path.join(ROOT, 'games.parquet'))
     if UPCOMING is not None:
         g = pd.concat([g, UPCOMING[~UPCOMING['game_id'].isin(g['game_id'])]], ignore_index=True)
     s = pd.read_parquet(os.path.join(ROOT, 'shot_xg.parquet'))
     s = s[s['empty_net'] == 0]
-    x = s.groupby(['game_id', 'team_id'])['xg'].sum().rename('xgf').reset_index()
+    x = _shooter_xg(s) if shooter_adj else s.groupby(['game_id', 'team_id'])['xg'].sum().rename('xgf').reset_index()
     sh = pd.read_parquet(os.path.join(ROOT, 'shots.parquet'), columns=['game_id', 'team_id', 'event', 'period_type'])
     goals = (sh[(sh['event'] == 'goal') & (sh['period_type'] != 'SO')]
              .groupby(['game_id', 'team_id']).size().rename('gf').reset_index())
