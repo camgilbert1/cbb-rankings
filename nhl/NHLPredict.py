@@ -17,7 +17,7 @@ Steps:
      lineup strength incl. power-play / penalty-kill units vs recent lineups), Poisson regression on games since 2022-23
   5. win probability (independent Poisson, regulation ties 50/50) and over/under probability for ESPN's total line
      (calibrated on past seasons' gap between our total and the line; see fit_models)
-  6. beta picks: lock at any run once both goalies are confirmed and a market shows 3%+ value (see lock_picks);
+  6. beta picks: lock at any run with both goalies named (expected or confirmed) once a market clears its value bar (see lock_picks);
      graded once the game is final
 Market lines are never model inputs; they're only used to measure value and to grade.
 """
@@ -227,7 +227,7 @@ EV_MIN_ML = 0.01           # moneyline: 1%+ on the market blend below (v4.6, Dec
 # (ours alone at 6%+: +2.5%, one losing season). ~7 ML plays a week; some nights none.
 BLEND_W = 0.5
 OOS_LAM = pd.DataFrame(columns=['lam', 'lam_a'])   # set by fit_models
-EV_MIN_TOT = 0.03          # totals need 3%+ (v4.7, Dec 15 2026: with lineup chaos, honest 2 seasons 3% 323 bets +2.0%, 1% +2.9%, 6% -20% on 119; was 6%)
+EV_MIN_TOT = 0.01          # totals need 1%+ (Dec 17 2026, user: honest 3 seasons 1% 1130 bets +45.3u +4.0%, 3% 641 bets +33.3u +5.2%; 1-2% band +4.8% every season; was 3%)
 SIDE_MARKETS = ('ml', 'pl', 'reg')   # one of these per game (Dec 11 2026)
 ML_MAX_FAV = -170          # no moneyline pick on a favorite priced worse than -170 (user's limit; -140 Dec 9, -170 Dec 16 2026)
 UNITS = 1.0
