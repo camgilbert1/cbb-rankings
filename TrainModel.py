@@ -291,22 +291,41 @@ def add_schedule_features(df):
     return df, state
 
 
+def league_avgs_by_date(df):
+    """League-average adj O and tempo as of each row's game date: every team's latest rating on or before that date,
+    averaged over the teams seen so far that season. This matches serving, which averages the gold table on the
+    morning of the game. (Until Dec 17 2026 training used one per-season value, roughly the preseason average,
+    while serving used today's: KenPom tempo falls ~3 and adj O rises ~3-7 over a season, so live poss_est ran
+    +2-3.5 possessions and totals ~+1 point high by Dec-Mar. Honest weekly walk-forward, v3 total RMSE / bias:
+    2024-25 16.394 +0.88 -> 16.337 +0.07, 2025-26 17.120 +0.94 -> 17.086 -0.01, 2026-27 16.672 +0.37 -> 16.640 +0.12;
+    KenPom margin 11.406/11.546/12.029 -> 11.382/11.542/12.031.)"""
+    cols = ['season', 'game_date', 'team', 'o', 't']
+    long = pd.concat([
+        df[['season', 'game_date', 'home_team', 'home_adj_o', 'home_tempo']].set_axis(cols, axis=1),
+        df[['season', 'game_date', 'away_team', 'away_adj_o', 'away_tempo']].set_axis(cols, axis=1),
+    ]).dropna(subset=['o', 't'])
+    long['game_date'] = pd.to_datetime(long['game_date'])
+    avgs = {}
+    for season, g in long.groupby('season'):
+        last = g.groupby(['game_date', 'team'])[['o', 't']].last()
+        po = last['o'].unstack().sort_index().ffill()
+        pt = last['t'].unstack().sort_index().ffill()
+        for d, o, t in zip(po.index, po.mean(axis=1).values, pt.mean(axis=1).values):
+            avgs[(season, d)] = (o, t)
+    keys = list(zip(df['season'], pd.to_datetime(df['game_date'])))
+    pair = [avgs.get(k, (np.nan, np.nan)) for k in keys]
+    return (pd.Series([p[0] for p in pair], index=df.index, dtype=float),
+            pd.Series([p[1] for p in pair], index=df.index, dtype=float))
+
+
 def add_matchup_features(df, avg_o=None, avg_tempo=None):
     """
-    Derived matchup features. avg_o / avg_tempo default to per-season means of the rows;
-    pass explicit values when predicting a handful of upcoming games.
+    Derived matchup features. avg_o / avg_tempo default to date-specific league averages of the rows;
+    pass explicit values when predicting a handful of upcoming games (today's gold-table means).
     """
     df = df.copy()
     if avg_o is None:
-        # Per-season team averages (one value per team, matching the prediction-time
-        # average over the gold table's teams)
-        teams = pd.concat([
-            df[['season', 'home_team', 'home_adj_o', 'home_tempo']].set_axis(['season', 'team', 'o', 't'], axis=1),
-            df[['season', 'away_team', 'away_adj_o', 'away_tempo']].set_axis(['season', 'team', 'o', 't'], axis=1),
-        ]).drop_duplicates(['season', 'team'])
-        means = teams.groupby('season')[['o', 't']].mean()
-        avg_o = df['season'].map(means['o'])
-        avg_tempo = df['season'].map(means['t'])
+        avg_o, avg_tempo = league_avgs_by_date(df)
 
     for side in ('home', 'away'):
         df[f'{side}_o_rel'] = df[f'{side}_adj_o'] - avg_o
