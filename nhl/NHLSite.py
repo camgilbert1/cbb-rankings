@@ -80,7 +80,7 @@ def _history(picks):
     out = []
     for _, r in p.sort_values(['game_date', 'start_utc', 'locked_utc'], ascending=False).iterrows():
         h = {k: _clean(r.get(k)) for k in ('game_id', 'game_date', 'away_abbrev', 'home_abbrev', 'market', 'side', 'label', 'price',
-                                           'line', 'prob', 'ev', 'units', 'result', 'units_won', 'locked_utc', 'good_til')}
+                                           'line', 'prob', 'ev', 'units', 'result', 'units_won', 'locked_utc', 'good_til', 'goalie_note')}
         if r['game_id'] in sc.index and h['result']:
             h['score'] = f"{int(sc.loc[r['game_id'], 'away_score'])}-{int(sc.loc[r['game_id'], 'home_score'])}"
         out.append(h)
@@ -163,7 +163,7 @@ def build(out_dir, bust=False):
         if lk is not None:
             g['locked'] = _clean(lk['locked_utc'].iloc[0])
             g['picks'] = [{k: _clean(v) for k, v in p.items() if k in ('market', 'side', 'label', 'price', 'prob', 'ev', 'units',
-                                                                         'result', 'units_won', 'locked_utc', 'good_til')}
+                                                                         'result', 'units_won', 'locked_utc', 'good_til', 'goalie_note')}
                           for _, p in lk[lk['market'] != 'none'].iterrows()]
             if not g['picks']:
                 g['no_pick'] = _clean(lk['label'].iloc[0])

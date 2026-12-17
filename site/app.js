@@ -399,7 +399,7 @@ function nhlPicks(g) {
   if (g.picks && g.picks.length) return g.picks.map(p => `<div class="official-banner beta-pick">
       <div class="ob-top"><span class="ob-label">BETA PICK · ${(NHL_MKT[p.market] || p.market).toUpperCase()}</span>${p.result ? `<span class="res ${p.result}">${p.result}${p.result !== 'P' ? ' ' + sgn(p.units_won, 2) + 'u' : ''}</span>` : ''}</div>
       <div class="ob-pick">${esc(p.label)}${has(p.good_til) ? ` <span class="tag good-til">Good til ${p.good_til > 0 ? '+' : ''}${p.good_til}</span>` : ''}</div>
-      <div class="ob-meta num">value ${sgn(p.ev * 100, 1)}% · ${fmt(p.prob * 100, 0)}% to win · ${fmt(p.units, 0)}U · locked ${esc(nhlTime(p.locked_utc || g.locked))}</div></div>`).join('');
+      <div class="ob-meta num">value ${sgn(p.ev * 100, 1)}% · ${fmt(p.prob * 100, 0)}% to win · ${fmt(p.units, 0)}U · locked ${esc(nhlTime(p.locked_utc || g.locked))}</div>${p.goalie_note ? `<div class="ob-meta">⚠ ${esc(p.goalie_note)}</div>` : ''}</div>`).join('');
   if (g.no_pick) return `<div class="nhl-locked mut">Locked ${esc(nhlTime(g.locked))} · ${esc(g.no_pick)}</div>`;
   return '';
 }
@@ -543,7 +543,7 @@ function renderNHL() {
       <div class="sub">${niceDate(day, { weekday: 'long', month: 'long', day: 'numeric' })} · ${gs.length} games · ${conf} of ${gs.length * 2} goalies confirmed · model run ${run}</div></div></div>
     ${nhlViews('games')}
     ${nhlScoreboard('games')}
-    <div class="nhl-note mut"><b>Model</b> = our fair odds. <b>Value</b> = expected return per unit at the listed price. Plays lock with the expected goalies and unlock if a starter changes before puck drop.</div>
+    <div class="nhl-note mut"><b>Model</b> = our fair odds. <b>Value</b> = expected return per unit at the listed price. Plays lock with the expected goalies; if a different goalie starts, the pick stands with a note.</div>
     <div class="cards">${gs.map(nhlCard).join('')}</div>`;
   $app.querySelectorAll('[data-day]').forEach(b => b.onclick = () => { ui.day = b.dataset.day; renderNHL(); });
 }
@@ -705,11 +705,11 @@ function renderNHLResults() {
       <td class="num">${esc(niceDate(p.game_date, { month: 'short', day: 'numeric' }))}</td>
       <td>${esc(p.away_abbrev)} <span class="mut">@</span> ${esc(p.home_abbrev)}${p.score ? ` <span class="mut num">${esc(p.score)}</span>` : ''}</td>
       <td>${esc(p.label)}${has(p.good_til) ? ` <span class="tag good-til">Good til ${p.good_til > 0 ? '+' : ''}${p.good_til}</span>` : ''}
-        <div class="mut small">${NHL_MKT[p.market] || p.market} · ${fmt(p.prob * 100, 0)}% to win · locked ${esc(nhlTime(p.locked_utc))}</div></td>
+        <div class="mut small">${NHL_MKT[p.market] || p.market} · ${fmt(p.prob * 100, 0)}% to win · locked ${esc(nhlTime(p.locked_utc))}</div>${p.goalie_note ? `<div class="mut small">⚠ ${esc(p.goalie_note)}</div>` : ''}</td>
       <td class="num">${sgn(p.ev * 100, 1)}%</td>
       <td>${p.result ? `<span class="res ${p.result}">${p.result}</span>` : '<span class="mut">Pending</span>'}</td>
       <td class="num ${p.result ? (p.units_won >= 0 ? 'pos' : 'neg') : 'mut'}">${p.result ? sgn(p.units_won, 2) + 'u' : '—'}</td></tr>`).join('')
-    || `<tr><td colspan="6" class="mut">No beta picks yet for this model. Picks lock once the model sees value with the expected goalies (unlocked if a starter changes before puck drop): moneyline 1%+ on the 50/50 blend with the market, totals 3%+, puck line 6%+, regulation 3%+.</td></tr>`;
+    || `<tr><td colspan="6" class="mut">No beta picks yet for this model. Picks lock once the model sees value with the expected goalies (a pick stands if a different goalie starts): moneyline 1%+ on the 50/50 blend with the market, totals 3%+, puck line 6%+, regulation 3%+.</td></tr>`;
   $app.innerHTML = `
     <div class="page-head"><div><h1>NHL <em>results</em> <span class="tag beta">BETA</span></h1>
       <div class="sub">Beta picks${S.nhl.model_version ? ` from model ${esc(S.nhl.model_version)}` : ''} · 1 unit each · not official picks</div></div></div>

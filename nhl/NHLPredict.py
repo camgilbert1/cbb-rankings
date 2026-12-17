@@ -231,9 +231,8 @@ EV_MIN_TOT = 0.03          # totals need 3%+ (v4.7, Dec 15 2026: with lineup cha
 SIDE_MARKETS = ('ml', 'pl', 'reg')   # one of these per game (Dec 11 2026)
 ML_MAX_FAV = -170          # no moneyline pick on a favorite priced worse than -170 (user's limit; -140 Dec 9, -170 Dec 16 2026)
 UNITS = 1.0
-# Dec 17 2026 (user): picks lock with ESPN's Expected goalies (no wait for Confirmed). Morning Expected starters were
-# wrong 23% of the time (30 of 130, Dec 8-16), so a locked pick is UNLOCKED (removed, free to re-lock) if either
-# starter changes before puck drop. Note: a real sportsbook wouldn't void the bet; unlocks are printed in the run log.
+# Dec 17 2026 (user): picks lock with ESPN's Expected goalies (no wait for Confirmed). A locked pick always stands; if
+# a starter changes before puck drop the pick gets a goalie_note (shown on the site) naming the new goalie.
 REQUIRE_CONFIRMED = False
 RUN_EVERY_MIN = 60         # runs come hourly (PC task, 9:05 AM - 7:05 PM MT)
 LAST_RUN_HOUR_MT = 19      # the 7:05 PM MT run is the day's last
@@ -309,20 +308,31 @@ def pregame_ids(day):
 
 def lock_picks(j, now, live=None):
     """Beta picks lock at any run with both starting goalies named (ESPN Expected or Confirmed; goalies_confirmed
-    records which; Dec 17 2026) and are unlocked if a starter changes before puck drop: each market locks the
+    records which; Dec 17 2026); a pick stands if a starter changes later, with a goalie_note: each market locks the
     first time its best side shows EV_MIN value or more, and never changes after that. Markets without value are
     checked again on later runs until puck drop (only unstarted games are in j). No pick is a fine outcome."""
     picks = pd.read_parquet(PICKS_FILE) if os.path.exists(PICKS_FILE) else pd.DataFrame()
     if len(picks) and 'away_goalie' in picks:
-        # Dec 17 2026: unlock ungraded picks of games still pre-game whose starting goalie changed since the lock
-        cur_g = {gid: (r['away_goalie'], r['home_goalie']) for gid, r in j.iterrows() if live is None or gid in live}
-        moved = [g in cur_g and cur_g[g] != (a, h) for g, a, h in zip(picks['game_id'], picks['away_goalie'], picks['home_goalie'])]
-        changed = picks['result'].isna() & pd.Series(moved, index=picks.index, dtype=bool)
-        if changed.any():
-            for x in picks[changed].itertuples():
-                print(f"   UNLOCKED {x.away_abbrev} @ {x.home_abbrev}: {x.label} (goalies were {x.away_goalie} / {x.home_goalie}, "
-                      f"now {cur_g[x.game_id][0]} / {cur_g[x.game_id][1]})")
-            picks = picks[~changed].reset_index(drop=True)
+        # Dec 17 2026 (user): picks stand when a starter changes; ungraded picks of games still pre-game get a note
+        # naming the new goalie (cleared if ESPN flips back to the goalie we locked with)
+        if 'goalie_note' not in picks:
+            picks['goalie_note'] = None
+        picks['goalie_note'] = picks['goalie_note'].astype(object)
+        cur_g = {gid: r for gid, r in j.iterrows() if live is None or gid in live}
+        upd = False
+        for ix, p in picks.iterrows():
+            r = cur_g.get(p['game_id'])
+            if r is None or p['result'] == p['result'] and p['result'] is not None or p['away_goalie'] is None:
+                continue
+            ch = [f"{p[f'{sd}_abbrev']} {r[f'{sd}_goalie']} {str(r[f'{sd}_goalie_status']).lower()} (locked with {p[f'{sd}_goalie']})"
+                  for sd in ('away', 'home') if r[f'{sd}_goalie'] != p[f'{sd}_goalie']]
+            note = 'Goalie change: ' + '; '.join(ch) if ch else None
+            old = picks.at[ix, 'goalie_note']
+            if note != (old if isinstance(old, str) else None):
+                picks.at[ix, 'goalie_note'] = note
+                upd = True
+                print(f"   {p['away_abbrev']} @ {p['home_abbrev']} {p['label']}: {note or 'goalie change cleared'}")
+        if upd:
             picks.to_parquet(PICKS_FILE, index=False)
     if len(picks):   # only the current model version's picks block a market (older versions are history)
         ver = picks['model_version'].fillna('v4.1') if 'model_version' in picks else pd.Series('v4.1', index=picks.index)
