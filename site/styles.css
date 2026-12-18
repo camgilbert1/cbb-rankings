@@ -540,3 +540,49 @@ details[open] > summary .caret { transform: rotate(180deg); }
 }
 .pp-lock { display: inline-block; margin-left: 6px; font-size: 10px; font-weight: 800; padding: 1px 7px; border-radius: 999px; background: var(--green); color: #06140b; }
 .pp-game .table-wrap { margin: 0; border: 0; border-radius: 0; }
+
+/* NHL game card v3 (Dec 18 2026, user's reference layout): win bar vs market marker, O/U box, 60 min, goalie cards,
+   pick cards (totals + moneyline: our price / market price / good to; puck line + regulation: model vs market explained) */
+.n3b{padding:10px 14px 14px;display:flex;flex-direction:column;gap:12px}
+.n3-sec{display:flex;flex-direction:column;gap:7px}
+.n3-k{font-size:11px;font-weight:700;letter-spacing:.06em!important;text-transform:uppercase!important;color:var(--muted)}
+.n3-wl{display:flex;justify-content:space-between;align-items:baseline}
+.n3-wl b{font-size:18px;font-weight:800;color:var(--text)}
+.n3-bar{position:relative;height:14px;border-radius:7px;overflow:hidden;display:flex}
+.n3-bar>span{display:block;height:100%}
+.n3-hatch{position:absolute;top:0;bottom:0;background:repeating-linear-gradient(135deg,rgba(255,214,10,.9) 0 4px,transparent 4px 8px)}
+.n3-mk{position:absolute;top:0;bottom:0;width:3px;margin-left:-1.5px;background:var(--text);box-shadow:0 0 0 1.5px var(--panel)}
+.n3-gap{align-self:center;font-size:12px;font-weight:800;padding:3px 10px;border-radius:999px;background:#FFD60A;color:#1a1a1a}
+.n3-gap.even{background:var(--panel-2);color:var(--muted)}
+.n3-od{display:flex;justify-content:space-between;font-size:12.5px;color:var(--muted);gap:10px}
+.n3-od div{display:flex;flex-direction:column;gap:2px}.n3-od div:last-child{text-align:right}
+.n3-od b{color:var(--text);font-weight:700}
+.n3-box{background:var(--panel-2);border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13px;color:var(--muted)}
+.n3-box b{color:var(--text);font-weight:800}
+.n3-chip{flex:none;font-size:12px;font-weight:800;padding:5px 10px;border-radius:999px;background:var(--panel);border:1px solid var(--line-2);color:var(--text);white-space:nowrap}
+.n3-60{display:flex;justify-content:space-between;font-size:13px;color:var(--muted);padding:0 2px}
+.n3-60 b{color:var(--text);font-weight:800;font-size:14px}
+.n3-gls{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.n3-gl{background:var(--panel-2);border:1px solid var(--line);border-radius:12px;padding:10px 11px;display:flex;flex-direction:column;align-items:flex-start;gap:5px;font-size:12px;color:var(--muted);border-left:3px solid var(--c)}
+.n3-gl:last-child{border-left:1px solid var(--line);border-right:3px solid var(--c);text-align:right;align-items:flex-end}
+.n3-gl b{color:var(--text);font-size:14px;font-weight:800;line-height:1.2}
+.n3-pk{border-radius:14px;padding:12px 13px;background:var(--green-bg);border:1.5px solid var(--green);display:flex;flex-direction:column;gap:8px}
+.n3-pk.w{border:1.5px dashed var(--line-2);background:transparent}
+.n3-pkh{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:11px;font-weight:800;text-transform:uppercase!important;letter-spacing:.06em!important;color:var(--green)}
+.n3-pk.w .n3-pkh{color:var(--amber)}
+.n3-u{font-size:12px;font-weight:800;padding:2px 8px;border-radius:7px;background:var(--green);color:#fff}
+.n3-pkl{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.n3-pkl>b{font-size:22px;font-weight:800;color:var(--text)}
+.n3-pkl>span{font-size:13px;color:var(--muted);white-space:nowrap}.n3-pkl>span b{color:var(--text);font-weight:800}
+.n3-ex{display:grid;grid-template-columns:auto 1fr auto;gap:5px 10px;font-size:12.5px;color:var(--muted);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:9px 11px}
+.n3-ex b{color:var(--text);font-weight:700;text-align:right}
+.n3-ex i{text-align:right;font-variant-numeric:tabular-nums}
+.n3-ex .tot{border-top:1px solid var(--line);padding-top:6px}
+.n3-ex .up{color:var(--green)}.n3-ex .dn{color:var(--red)}
+.n3-why{font-size:12.5px;color:var(--muted);line-height:1.45}
+.n3-why b{color:var(--text)}
+.n3-ft{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--muted);flex-wrap:wrap}
+.n3-ft b{color:var(--text)}
+.n3-note{font-size:12px;color:var(--amber)}
+.n3-res{font-size:11px;font-weight:800;padding:2px 8px;border-radius:7px}
+.n3-res.W{background:var(--green-bg);color:var(--green)}.n3-res.L{background:var(--red-bg);color:var(--red)}.n3-res.P{background:var(--panel-2);color:var(--muted)}

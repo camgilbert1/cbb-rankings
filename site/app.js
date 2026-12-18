@@ -499,36 +499,87 @@ function n2Table(g) {
     <div class="gc-mrow gc-mhead"><span></span><span>${esc(g.book || 'Vegas')}</span><span>Model</span><span>Value</span></div>
     ${rows.map(([l, v, m, e]) => `<div class="gc-mrow"><span>${l}</span><span class="num">${v}</span><span class="num gc-model">${m}</span>${e}</div>`).join('')}</div></details>`;
 }
+// Game card v3 (Dec 18 2026, user): every pick shows our price vs the market (+ the halfway blend explained for puck line /
+// regulation); the win bar marks the market with the gap hatched. Team colours: NHL_COLORS above.
 function nhlCard(g) {
-  const a = g.away, h = g.home, rg = g.reg || {}, watch = nhlWatch(g);
-  const pA = 1 - g.p_home, pH = g.p_home, pct = p => Math.round(p * 100) + '%';
-  const mOver = has(g.over_odds) && has(g.under_odds) ? noVig(g.over_odds, g.under_odds) : null;
-  const lineup = [a, h].filter(s => has(s.lineup) && Math.abs(s.lineup) >= 0.4)
-    .map(s => `<b>${esc(s.abbr)}</b> lineup ${s.lineup > 0 ? 'stronger' : 'weaker'} than its recent games <span class="num mut">(${sgn(s.lineup, 2)})</span>`).join(' · ');
-  const status = g.picks && g.picks.length ? '<span class="n2-st pick">Beta pick</span>' : watch.length ? '<span class="n2-st watch">Watching</span>' : '';
+  const a = g.away, h = g.home, rg = g.reg || {}, pl = g.pl || {}, watch = nhlWatch(g), locked = g.picks || [];
+  const pc = p => Math.round(p * 100) + '%', bev = o => 100 / ((o > 0 ? o / 100 : 100 / -o) + 1);
   const ca = NHL_COLORS[a.abbr] || '#3a4a5c', ch = NHL_COLORS[h.abbr] || '#3a4a5c';
-  const locked = g.picks && g.picks.length, conf = [a, h].every(s => s.goalie && s.goalie.status === 'Confirmed');
-  const stLine = locked ? `<div class="n2-chips-h lk">Beta pick · locked ${esc(nhlTime(g.locked))}</div>`
-    : watch.length ? `<div class="n2-chips-h">Watching · locks next run if it holds</div>` : '';
-  return `<div class="card nhl-card n2 ${locked ? 'picked' : watch.length ? 'watching' : ''}" id="nhl-${g.id}" style="--ca:${esc(ca)};--ch:${esc(ch)}">
+  const bh = blendHome(g), mh = has(g.mkt_home) ? g.mkt_home : has(a.ml) && has(h.ml) ? noVig(h.ml, a.ml) : null;
+  const pA = 1 - g.p_home, mA = has(mh) ? 1 - mh : null, pH = g.p_home;
+  const gapTeam = has(mA) ? (pA > mA ? a : h) : null, gapPts = has(mA) ? Math.abs(pA - mA) * 100 : null;
+  const win = `<div class="n3-sec"><div class="n3-wl"><b>${pc(pA)}</b><span class="n3-k">Win</span><b>${pc(pH)}</b></div>
+    <div class="n3-bar"><span style="flex:${pA.toFixed(3)};background:${ca}"></span><span style="flex:${pH.toFixed(3)};background:${ch}"></span>
+      ${has(mA) ? `<span class="n3-hatch" style="left:${(Math.min(pA, mA) * 100).toFixed(1)}%;width:${(Math.abs(pA - mA) * 100).toFixed(1)}%"></span><span class="n3-mk" style="left:${(mA * 100).toFixed(1)}%" title="market"></span>` : ''}</div>
+    ${has(gapPts) ? `<span class="n3-gap${gapPts < 1 ? ' even' : ''}">${gapPts < 1 ? 'Model &asymp; market' : `${esc(gapTeam.abbr)} +${gapPts.toFixed(1)} pts vs market`}</span>` : ''}
+    <div class="n3-od"><div><span>ours <b>${odds(a.model_ml)}</b></span><span>mkt <b>${odds(a.ml)}</b></span></div><div><span>ours <b>${odds(h.model_ml)}</b></span><span>mkt <b>${odds(h.ml)}</b></span></div></div></div>`;
+  const mOver = has(g.over_odds) && has(g.under_odds) ? noVig(g.over_odds, g.under_odds) : null;
+  const ouGap = has(g.p_over) && has(mOver) ? (g.p_over - mOver) * 100 : null;
+  const ou = has(g.total) ? `<div class="n3-box"><div><div class="n3-k">O/U ${fmt(g.total)}</div>
+      <div style="margin-top:4px">proj <b>${fmt(g.exp_total)}</b> &middot; over <b>${has(g.p_over) ? pc(g.p_over) : '—'}</b> &middot; mkt ${has(mOver) ? pc(mOver) : '—'}</div></div>
+      ${has(ouGap) ? `<span class="n3-chip">${Math.abs(ouGap) < .5 ? 'Even' : `${ouGap > 0 ? 'OVER' : 'UNDER'} +${Math.abs(ouGap).toFixed(1)} pts`}</span>` : ''}</div>` : '';
+  const sixty = has(rg.p_reg_home) ? `<div class="n3-sec"><span class="n3-k">60 min</span><div class="n3-60"><span>${esc(a.abbr)} <b>${pc(rg.p_reg_away)}</b></span><span>OT/SO <b>${pc(rg.p_reg_draw)}</b></span><span>${esc(h.abbr)} <b>${pc(rg.p_reg_home)}</b></span></div></div>` : '';
+  const gl = (s, c) => { const x = s.goalie || {};
+    if (!x.name) return `<div class="n3-gl" style="--c:${c}"><b>${esc(s.abbr)} starter not listed</b><span>league-average goalie used</span></div>`;
+    const ok = x.status === 'Confirmed', r = x.rating * 100;
+    return `<div class="n3-gl" style="--c:${c}"><b>${esc(x.name)}</b><span class="n2-pill ${ok ? 'ok' : 'exp'}">${esc(ok ? 'Confirmed' : x.status || 'Unknown')}</span><span class="num ${r > 2 ? 'pos' : r < -2 ? 'neg' : ''}">${sgn(r, 0)}% vs avg</span></div>`; };
+  const rgNv = () => { const i = m => m < 0 ? -m / (-m + 100) : 100 / (m + 100);
+    if (![rg.reg_home, rg.reg_draw, rg.reg_away].every(has)) return null; const x = i(rg.reg_home), d = i(rg.reg_draw), y = i(rg.reg_away); return { home: x / (x + d + y), away: y / (x + d + y) }; };
+  const parts = (mkt, side) => {
+    if (mkt === 'ml') { const hs = side === 'home'; return { ours: hs ? g.p_home : 1 - g.p_home, mkt: has(mh) ? (hs ? mh : 1 - mh) : null, bet: hs ? bh : 1 - bh, blend: true }; }
+    if (mkt === 'total') { const o = side === 'over', p = has(g.p_over) ? (o ? g.p_over : 1 - g.p_over) : null; return { ours: p, mkt: has(mOver) ? (o ? mOver : 1 - mOver) : null, bet: p, blend: false }; }
+    if (mkt === 'pl') { const m = has(pl.pl_odds_home) && has(pl.pl_odds_away) ? noVig(pl.pl_odds_home, pl.pl_odds_away) : null, hs = side === 'home';
+      const b = has(pl.p_pl_home) ? (hs ? pl.p_pl_home : 1 - pl.p_pl_home) : null, mm = has(m) ? (hs ? m : 1 - m) : null;
+      return { ours: has(b) && has(mm) ? 2 * b - mm : null, mkt: mm, bet: b, blend: true }; }
+    if (mkt === 'reg') { const nv = rgNv(), hs = side === 'home', o = hs ? rg.p_reg_home : rg.p_reg_away, m = nv ? (hs ? nv.home : nv.away) : null;
+      return { ours: o, mkt: m, bet: has(o) && has(m) ? (o + m) / 2 : o, blend: true }; }
+    return {};
+  };
+  const mktOf = l => /Reg ML$/.test(l) ? 'reg' : / ML$/.test(l) ? 'ml' : /^(Over|Under)/.test(l) ? 'total' : 'pl';
+  const sideOf = (label, mkt) => mkt === 'total' ? (/^Over/.test(label) ? 'over' : 'under') : (label || '').startsWith(h.abbr + ' ') ? 'home' : 'away';
+  const fair = p => has(p) ? odds(fairOdds(p)) : '—';
+  const BAR = { ml: NHL_EV_MIN_ML, total: NHL_EV_MIN_TOT, pl: NHL_EV_MIN_PL, reg: NHL_EV_MIN };
+  const goodTo = (p, bar) => { if (!has(p) || p <= 0 || p >= 1) return null; const w = (bar + 1 - p) / p; return w >= 1 ? Math.ceil(100 * w) : -Math.floor(100 / w); };
+  const SHORT = new Set(['total', 'ml']);   // user, Dec 18: totals + moneyline show just our price, the market price and good-to
+  const explain = (mkt, side, price, ev, prob, til0) => {
+    if (SHORT.has(mkt)) {   // our price = the model's own fair odds; good-to / value use the number the pick is priced on
+      const x = parts(mkt, side), p = has(prob) ? prob : x.bet, til = has(til0) ? til0 : goodTo(p, BAR[mkt]);
+      return `<div class="n3-ex"><span>Our price</span><b>${fair(x.ours)}</b><i></i><span>Market price</span><b>${odds(price)}</b><i></i>
+        <span class="tot">Good to</span><b class="tot">${has(til) ? odds(til) : '—'}</b><i class="tot ${ev >= 0 ? 'up' : 'dn'}">${sgn(ev * 100, 1)}% value</i></div>`;
+    }
+    const x = parts(mkt, side), who = mkt === 'total' ? (side === 'over' ? 'Over' : 'Under') : (side === 'home' ? h.abbr : a.abbr), need = has(price) ? bev(price) : null;
+    const rows = [['Our model', x.ours], ['Market (no vig)', x.mkt]]; if (x.blend) rows.push(['Priced on: halfway', x.bet]);
+    const why = has(x.ours) && has(x.mkt) ? `Our model gives <b>${esc(who)}</b> ${pc(x.ours)}; the market says ${pc(x.mkt)}. ${x.blend
+      ? `We only trust half the gap, so the pick is priced on <b>${(x.bet * 100).toFixed(1)}%</b>.` : 'Totals are priced on our own number.'}${has(need) ? ` At ${odds(price)} it needs ${need.toFixed(1)}% to break even.` : ''}` : '';
+    return `<div class="n3-ex">${rows.map(([k, p]) => `<span>${k}</span><b>${has(p) ? (p * 100).toFixed(1) + '%' : '—'}</b><i>${fair(p)}</i>`).join('')}
+      <span class="tot">Edge at ${odds(price)}</span><b class="tot ${ev >= 0 ? 'up' : 'dn'}">${sgn(ev * 100, 1)}%</b><i class="tot">needs ${has(need) ? need.toFixed(1) + '%' : '—'}</i></div>
+      ${why ? `<div class="n3-why">${why}</div>` : ''}`;
+  };
+  let picks = locked.map(p => { const mkt = p.market, side = p.side || sideOf(p.label, mkt), lbl = (p.label || '').replace(/\s*[+-]\d+\s*$/, '');
+    return `<div class="n3-pk"><div class="n3-pkh"><span>${esc(NHL_MKT[mkt] || mkt)} &middot; locked ${esc(nhlTime(p.locked_utc || g.locked))}</span>${p.result ? `<span class="n3-res ${p.result}">${p.result}${p.result !== 'P' && has(p.units_won) ? ' ' + sgn(p.units_won, 2) + 'u' : ''}</span>` : `<span class="n3-u">${p.units || 1}u</span>`}</div>
+      <div class="n3-pkl"><b>${esc(lbl)}</b><span>Locked at <b>${odds(p.price)}</b></span></div>
+      ${explain(mkt, side, p.price, p.ev, p.prob, p.good_til)}
+      ${SHORT.has(mkt) ? '' : `<div class="n3-ft">${has(p.good_til) ? `<span>Good to <b>${odds(p.good_til)}</b></span>` : '<span></span>'}<span>value bar ${Math.round((BAR[mkt] || NHL_EV_MIN) * 100)}%</span></div>`}
+      ${p.goalie_note ? `<div class="n3-note">&#9888; ${esc(p.goalie_note)}</div>` : ''}</div>`; }).join('');
+  picks += watch.map(x => { if (x.est) return `<div class="n3-why"><b>Watching ${esc(x.label)}</b> &middot; ${esc(x.note)} (model likes this favorite on the moneyline)</div>`;
+    const mkt = mktOf(x.label), side = sideOf(x.label, mkt), xp = parts(mkt, side), til = has(x.til) ? x.til : goodTo(xp.bet, BAR[mkt] || NHL_EV_MIN);
+    return `<div class="n3-pk w"><div class="n3-pkh"><span>${esc(NHL_MKT[mkt])} &middot; watching</span></div>
+      <div class="n3-pkl"><b>${esc(x.label)}</b><span>Now <b>${odds(x.price)}</b></span></div>
+      ${explain(mkt, side, x.price, x.ev, x.prob, x.til)}
+      <div class="n3-ft">${has(til) && !SHORT.has(mkt) ? `<span>Good to <b>${odds(til)}</b></span>` : '<span></span>'}<span>Not a bet yet &middot; locks next run if it holds</span></div></div>`; }).join('');
+  if (!picks) picks = `<div class="n3-why">${g.no_pick ? `Locked ${esc(nhlTime(g.locked))} &middot; ${esc(g.no_pick)}` : 'No value at these prices.'}</div>`;
+  const lineup = [a, h].filter(s => has(s.lineup) && Math.abs(s.lineup) >= 0.4).map(s => `<b>${esc(s.abbr)}</b> lineup ${s.lineup > 0 ? 'stronger' : 'weaker'} than its recent games`).join(' &middot; ');
+  const status = locked.length ? '<span class="n2-st pick">Beta pick</span>' : watch.length ? '<span class="n2-st watch">Watching</span>' : '';
+  return `<div class="card nhl-card n2 ${locked.length ? 'picked' : watch.length ? 'watching' : ''}" id="nhl-${g.id}" style="--ca:${esc(ca)};--ch:${esc(ch)}">
     <div class="card-top"><span>${esc(etTime(g.time))}</span>${status}</div>
     ${(f => finalBar(a.abbr, h.abbr, f, f && !f.reg ? 'Final/OT' : 'Final', { away: a.pred, home: h.pred }))(NLIVE.finals[a.abbr + '@' + h.abbr])}
     <div class="n2-hero">${n2Team(a)}
       <div class="n2-score"><div class="mut small">Projected score</div>
-        <div class="n2-big num"><span class="${pA > pH ? 'lead' : ''}">${fmt(a.pred)}</span><i>–</i><span class="${pH >= pA ? 'lead' : ''}">${fmt(h.pred)}</span></div>
-        <div class="mut small num">total ${fmt(g.exp_total, 2)}</div></div>
+        <div class="n2-big num"><span class="${pA > pH ? 'lead' : ''}">${fmt(a.pred)}</span><i>–</i><span class="${pH >= pA ? 'lead' : ''}">${fmt(h.pred)}</span></div></div>
       ${n2Team(h)}</div>
-    <div class="n2-win"><div class="n2-bar"><span class="a${pA > pH ? ' fav' : ''}" style="width:${pA * 100}%"></span><span class="h${pH >= pA ? ' fav' : ''}"></span></div>
-      <div class="n2-odds"><div><b class="num">${pct(pA)}</b><span class="num">ours ${odds(a.model_ml)}</span><span class="num mut">mkt ${odds(a.ml)}</span><span class="num n2-blend">blend ${pct(1 - blendHome(g))}</span></div>
-        <div class="r"><b class="num">${pct(pH)}</b><span class="num">ours ${odds(h.model_ml)}</span><span class="num mut">mkt ${odds(h.ml)}</span><span class="num n2-blend">blend ${pct(blendHome(g))}</span></div></div></div>
-    ${stLine}${n2Chips(g)}
-    <div class="n2-lines">
-      ${has(g.total) ? `<div><span class="k">O/U ${fmt(g.total)}</span><span>over <b class="num">${pct(g.p_over)}</b>${has(mOver) ? ` <span class="mut num">mkt ${pct(mOver)}</span>` : ''}</span></div>` : ''}
-      ${has(rg.p_reg_home) ? `<div><span class="k">60 min</span><span class="num">${esc(a.abbr)} <b>${pct(rg.p_reg_away)}</b> · OT <b>${pct(rg.p_reg_draw)}</b> · ${esc(h.abbr)} <b>${pct(rg.p_reg_home)}</b></span></div>` : ''}
-    </div>
-    <div class="n2-goalies">${n2Goalie(a)}${n2Goalie(h)}</div>
-    ${lineup ? `<div class="n2-lineup">${lineup}</div>` : ''}
-    ${nhlPicks(g)}${n2Table(g)}</div>`;
+    <div class="n3b">${win}${ou}${sixty}<div class="n3-gls">${gl(a, ca)}${gl(h, ch)}</div>${picks}
+      ${lineup ? `<div class="n2-lineup">${lineup}</div>` : ''}</div>
+    ${n2Table(g)}</div>`;
 }
 function renderNHL() {
   const dates = nhlDates();
