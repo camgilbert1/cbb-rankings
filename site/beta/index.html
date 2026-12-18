@@ -175,6 +175,48 @@ input,select{font:inherit;color:var(--tx)}
 .pt span{padding:5px 10px;text-align:right}
 .pt span:nth-child(4n+1){text-align:left}
 .pt .h{font-size:10.5px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:var(--dim)}
+/* NHL card v3 (Dec 18 2026): win bar with market marker, O/U box, 60 min, goalie cards, pick cards that explain model vs market */
+.n3-sec{display:flex;flex-direction:column;gap:7px}
+.n3-k{font-size:10.5px;font-weight:800;letter-spacing:.9px;text-transform:uppercase;color:var(--soft)}
+.n3-wl{display:flex;justify-content:space-between;align-items:baseline}
+.n3-wl b{font-size:17px;font-weight:800;color:var(--tx)}
+.n3-bar{position:relative;height:14px;border-radius:7px;overflow:hidden;display:flex}
+.n3-bar>span{display:block;height:100%}
+.n3-hatch{position:absolute;top:0;bottom:0;background:repeating-linear-gradient(135deg,#FFD60Acc 0 4px,#0000 4px 8px)}
+.n3-mk{position:absolute;top:-3px;bottom:-3px;width:3px;margin-left:-1.5px;background:var(--tx);border-radius:2px;box-shadow:0 0 0 1.5px var(--s1)}
+.n3-gap{align-self:center;font-size:12px;font-weight:800;padding:3px 10px;border-radius:999px;background:#FFD60A;color:#1a1a1a;margin-top:2px}
+.n3-gap.even{background:var(--s3);color:var(--soft)}
+.n3-od{display:flex;justify-content:space-between;font-size:12px;color:var(--soft);gap:10px}
+.n3-od div{display:flex;flex-direction:column;gap:2px}.n3-od div:last-child{text-align:right}
+.n3-od b{color:var(--tx);font-weight:700}
+.n3-box{background:var(--s2);border-radius:12px;padding:10px 12px;display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13px;color:var(--soft)}
+.n3-box b{color:var(--tx);font-weight:800}
+.n3-chip{flex:none;font-size:12px;font-weight:800;padding:5px 10px;border-radius:999px;background:var(--s3);color:var(--tx);white-space:nowrap}
+.n3-60{display:flex;justify-content:space-between;font-size:13px;color:var(--soft);padding:0 2px}
+.n3-60 b{color:var(--tx);font-weight:800;font-size:14px}
+.n3-gls{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.n3-gl{background:var(--s2);border-radius:12px;padding:10px 11px;display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--soft);border-left:3px solid var(--c)}
+.n3-gl:last-child{border-left:0;border-right:3px solid var(--c);text-align:right;align-items:flex-end}
+.n3-gl b{color:var(--tx);font-size:14px;font-weight:800;line-height:1.2}
+.n3-gl .pill{margin:0;align-self:inherit}
+.n3-pk{border-radius:14px;padding:12px 13px;background:var(--s2);box-shadow:inset 0 0 0 1.5px var(--grn);display:flex;flex-direction:column;gap:8px}
+.n3-pk.w{box-shadow:none;border:1.5px dashed var(--s3);background:transparent}
+.n3-pkh{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:10.5px;font-weight:800;letter-spacing:.9px;text-transform:uppercase;color:var(--grn)}
+.n3-pk.w .n3-pkh{color:var(--amb)}
+.n3-u{font-size:12px;font-weight:800;padding:2px 8px;border-radius:7px;background:var(--grn);color:#062b12;letter-spacing:0}
+.n3-pkl{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.n3-pkl>b{font-size:22px;font-weight:800;letter-spacing:-.5px;color:var(--tx)}
+.n3-pkl>span{font-size:13px;color:var(--soft);white-space:nowrap}.n3-pkl>span b{color:var(--tx);font-weight:800}
+.n3-ex{display:grid;grid-template-columns:auto 1fr auto;gap:5px 10px;font-size:12.5px;color:var(--soft);background:var(--s1);border-radius:10px;padding:9px 11px}
+.n3-pk.w .n3-ex{background:var(--s2)}
+.n3-ex b{color:var(--tx);font-weight:700;text-align:right}
+.n3-ex i{font-style:normal;text-align:right;font-variant-numeric:tabular-nums}
+.n3-ex .tot{border-top:1px solid var(--line);padding-top:6px}
+.n3-why{font-size:12.5px;color:var(--soft);line-height:1.45}
+.n3-why b{color:var(--tx)}
+.n3-ft{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--soft);flex-wrap:wrap}
+.n3-ft b{color:var(--tx)}
+.n3-note{font-size:12px;color:var(--amb)}
 /* home */
 .gotn{margin:0 14px}
 .why{font-size:12.5px;color:var(--soft)}
@@ -992,26 +1034,75 @@ function cbbCards(h1){
 const PW = () => Object.fromEntries(((S.nhl && S.nhl.power) || []).map(t => [t.abbr, t]));
 const mktOf = l => /Reg ML$/.test(l) ? 'Regulation' : / ML$/.test(l) ? 'Moneyline' : /^(Over|Under)/.test(l) ? 'Total' : 'Puck line';
 function nhlCard2(g, pw){
+  // NHL card v3 (Dec 18 2026, user's reference layout): every pick and watch shows our model vs the market and the number we bet on
   const a = g.away, h = g.home, id = `nhl-${g.id}`, ca = tcol('nhl', a), ch = tcol('nhl', h), rg = g.reg || {}, pl = g.pl || {};
   const f = NLIVE.finals[a.abbr + '@' + h.abbr], ra = pw[a.abbr], rh = pw[h.abbr];
   const lab = f ? `${f.reg ? 'FINAL' : 'FINAL/OT'} · PROJ ${rnd(a.pred)}-${rnd(h.pred)}` : `PROJ · ${tm(g.time)}`;
-  const recOf = t => t ? `${t.w}-${t.l}-${t.otl} · ${t.pts} pts` : '';
-  const watch = nhlWatch(g), locked = g.picks || [], conf = [a, h].every(s => s.goalie && s.goalie.status === 'Confirmed');
-  const bh = blendHome(g);
-  let picks = locked.map(p => pk({k: `Beta pick · ${NHL_MKT[p.market] || p.market}`, st: p.result ? rc(p.result) + (p.result !== 'P' && hv(p.units_won) ? ` <span class="${p.units_won >= 0 ? 'up' : 'dn'}" style="font-weight:800;font-size:12px">${sg(p.units_won, 2)}u</span>` : '') : stLock,
-    label: (p.label || '').replace(/\s*[+-]\d+\s*$/, ''), price: p.price, edge: sg(p.ev * 100) + '%', edgeL: 'value', model: hv(p.prob) ? p.prob * 100 : null, need: hv(p.price) ? bev(p.price) : null,
-    meta: `locked ${tm(p.locked_utc || g.locked)} · ${p.units || 1}U${hv(p.good_til) ? ` · good til ${od(p.good_til)}` : ''}`})).join('');
-  picks += watch.map(x => x.est ? `<div class="nv">${stWatch} <b style="color:var(--tx)">${E(x.label)}</b> · ${E(x.note)} (model likes this favorite on the moneyline)</div>`
-    : pk({k: `${mktOf(x.label)}`, st: stWatch, label: x.label, price: x.price, edge: sg(x.ev * 100) + '%', edgeL: 'value',
-      model: (hv(x.prob) ? x.prob : pFromEv(x.ev, x.price)) * 100, need: bev(x.price),
-      meta: `${hv(x.til) ? `good til ${od(x.til)} · ` : ''}${conf ? 'locks next run if it holds' : 'locks when both goalies are confirmed'}`})).join('');
-  if (!picks) picks = `<div class="nv">${g.no_pick ? `Locked ${E(tm(g.locked))} · ${E(g.no_pick)}` : 'No value at these prices.'}</div>`;
+  const rk = Object.fromEntries(Object.values(pw).slice().sort((x, y) => y.rating - x.rating).map((t, i) => [t.abbr, i + 1]));
+  const recOf = t => t ? `#${rk[t.abbr]} · ${t.w}-${t.l}-${t.otl}` : '';
+  const watch = nhlWatch(g), locked = g.picks || [];
+  const bh = blendHome(g), mh = hv(g.mkt_home) ? g.mkt_home : hv(a.ml) && hv(h.ml) ? noVig(h.ml, a.ml) : null;
+  const pA = 1 - g.p_home, mA = hv(mh) ? 1 - mh : null;
+  // win bar: our split in team colours, white marker = market, hatched = the gap between us and the market
+  const gapTeam = hv(mA) ? (pA > mA ? a : h) : null, gapPts = hv(mA) ? Math.abs(pA - mA) * 100 : null;
+  const win = `<div class="n3-sec"><div class="n3-wl"><b>${pc(pA)}</b><span class="n3-k">Win</span><b>${pc(1 - pA)}</b></div>
+    <div class="n3-bar"><span style="flex:${pA.toFixed(3)};background:${ca}"></span><span style="flex:${(1 - pA).toFixed(3)};background:${ch}"></span>
+      ${hv(mA) ? `<span class="n3-hatch" style="left:${(Math.min(pA, mA) * 100).toFixed(1)}%;width:${(Math.abs(pA - mA) * 100).toFixed(1)}%"></span><span class="n3-mk" style="left:${(mA * 100).toFixed(1)}%" title="market"></span>` : ''}</div>
+    ${hv(gapPts) ? `<span class="n3-gap${gapPts < 1 ? ' even' : ''}">${gapPts < 1 ? 'Model ≈ market' : `${E(gapTeam.abbr)} +${gapPts.toFixed(1)} pts vs market`}</span>` : ''}
+    <div class="n3-od"><div><span>ours <b>${od(a.model_ml)}</b></span><span>mkt <b>${od(a.ml)}</b></span></div><div><span>ours <b>${od(h.model_ml)}</b></span><span>mkt <b>${od(h.ml)}</b></span></div></div></div>`;
   const mOver = hv(g.over_odds) && hv(g.under_odds) ? noVig(g.over_odds, g.under_odds) : null;
-  const gl = s => { const x = s.goalie || {}; if (!x.name) return `<div class="gl"><b>${E(s.abbr)} starter not listed</b>league-average goalie used</div>`;
+  const ouGap = hv(g.p_over) && hv(mOver) ? (g.p_over - mOver) * 100 : null;
+  const ou = hv(g.total) ? `<div class="n3-box"><div><div class="n3-k">O/U ${g.total}</div>
+      <div style="margin-top:4px">proj <b>${hv(g.exp_total) ? g.exp_total.toFixed(1) : '—'}</b> · over <b>${hv(g.p_over) ? pc(g.p_over) : '—'}</b> · mkt ${hv(mOver) ? pc(mOver) : '—'}</div></div>
+      ${hv(ouGap) ? `<span class="n3-chip">${Math.abs(ouGap) < .5 ? 'Even' : `${ouGap > 0 ? 'OVER' : 'UNDER'} +${Math.abs(ouGap).toFixed(1)} pts`}</span>` : ''}</div>` : '';
+  const sixty = hv(rg.p_reg_home) ? `<div class="n3-sec"><span class="n3-k">60 min</span><div class="n3-60"><span>${E(a.abbr)} <b>${pc(rg.p_reg_away)}</b></span><span>OT/SO <b>${pc(rg.p_reg_draw)}</b></span><span>${E(h.abbr)} <b>${pc(rg.p_reg_home)}</b></span></div></div>` : '';
+  const gl = (s, c) => { const x = s.goalie || {};
+    if (!x.name) return `<div class="n3-gl" style="--c:${c}"><b>${E(s.abbr)} starter not listed</b><span>league-average goalie used</span></div>`;
     const ok = x.status === 'Confirmed', r = x.rating * 100;
-    return `<div class="gl"><b>${E(x.name)}</b><span class="pill ${ok ? 'ok' : 'exp'}">${E(ok ? 'Confirmed' : x.status || 'Unknown')}</span><span class="${r > 2 ? 'up' : r < -2 ? 'dn' : ''}">${sg(r, 0)}% vs avg</span></div>`; };
+    return `<div class="n3-gl" style="--c:${c}"><b>${E(x.name)}</b><span class="pill ${ok ? 'ok' : 'exp'}">${E(ok ? 'Confirmed' : x.status || 'Unknown')}</span><span class="${r > 2 ? 'up' : r < -2 ? 'dn' : ''}">${sg(r, 0)}% vs avg</span></div>`; };
+  // model vs market for one bet: our chance, the market's no-vig chance, the chance the pick is priced on, and the edge
+  const rgNv = () => { const i = m => m < 0 ? -m / (-m + 100) : 100 / (m + 100);
+    if (![rg.reg_home, rg.reg_draw, rg.reg_away].every(hv)) return null; const x = i(rg.reg_home), d = i(rg.reg_draw), y = i(rg.reg_away); return {home: x / (x + d + y), away: y / (x + d + y)}; };
+  const parts = (mkt, side) => {
+    if (mkt === 'ml') { const hs = side === 'home'; return {ours: hs ? g.p_home : 1 - g.p_home, mkt: hv(mh) ? (hs ? mh : 1 - mh) : null, bet: hs ? bh : 1 - bh, blend: true}; }
+    if (mkt === 'total') { const o = side === 'over'; return {ours: hv(g.p_over) ? (o ? g.p_over : 1 - g.p_over) : null, mkt: hv(mOver) ? (o ? mOver : 1 - mOver) : null, bet: hv(g.p_over) ? (o ? g.p_over : 1 - g.p_over) : null, blend: false}; }
+    if (mkt === 'pl') { const m = hv(pl.pl_odds_home) && hv(pl.pl_odds_away) ? noVig(pl.pl_odds_home, pl.pl_odds_away) : null, hs = side === 'home';
+      const b = hv(pl.p_pl_home) ? (hs ? pl.p_pl_home : 1 - pl.p_pl_home) : null, mm = hv(m) ? (hs ? m : 1 - m) : null;
+      return {ours: hv(b) && hv(mm) ? 2 * b - mm : null, mkt: mm, bet: b, blend: true}; }
+    if (mkt === 'reg') { const nv = rgNv(), hs = side === 'home', o = hs ? rg.p_reg_home : rg.p_reg_away, m = nv ? (hs ? nv.home : nv.away) : null;
+      return {ours: o, mkt: m, bet: hv(o) && hv(m) ? (o + m) / 2 : o, blend: true}; }
+    return {};
+  };
+  const sideOf = (label, mkt) => mkt === 'total' ? (/^Over/.test(label) ? 'over' : 'under') : (label || '').startsWith(h.abbr + ' ') ? 'home' : 'away';
+  const mkKey = label => ({Regulation: 'reg', Moneyline: 'ml', Total: 'total', 'Puck line': 'pl'})[mktOf(label)];
+  const fair = p => hv(p) ? od(fairOdds(p)) : '—';
+  const goodTo = (p, bar) => { if (!hv(p) || p <= 0 || p >= 1) return null; const w = (bar + 1 - p) / p; return w >= 1 ? Math.ceil(100 * w) : -Math.floor(100 / w); };
+  const BAR = {ml: NHL_EV_MIN_ML, total: NHL_EV_MIN_TOT, pl: NHL_EV_MIN_PL, reg: NHL_EV_MIN};
+  const explain = (mkt, side, label, price, ev) => {
+    const x = parts(mkt, side), who = mkt === 'total' ? (side === 'over' ? 'Over' : 'Under') : (side === 'home' ? h.abbr : a.abbr);
+    const need = hv(price) ? bev(price) : null;
+    const rows = [['Our model', x.ours, fair(x.ours)], ['Market (no vig)', x.mkt, fair(x.mkt)]];
+    if (x.blend) rows.push(['Priced on: halfway', x.bet, fair(x.bet)]);
+    const why = hv(x.ours) && hv(x.mkt) ? `Our model gives <b>${E(who)}</b> ${pc(x.ours)}; the market says ${pc(x.mkt)}. ${x.blend
+      ? `We only trust half the gap, so the pick is priced on <b>${(x.bet * 100).toFixed(1)}%</b>.` : 'Totals are priced on our own number.'}${hv(need) ? ` At ${od(price)} it needs ${need.toFixed(1)}% to break even.` : ''}` : '';
+    return `<div class="n3-ex">${rows.map(([k, p, fo]) => `<span>${k}</span><b>${hv(p) ? (p * 100).toFixed(1) + '%' : '—'}</b><i>${fo}</i>`).join('')}
+      <span class="tot">Edge at ${od(price)}</span><b class="tot ${ev >= 0 ? 'up' : 'dn'}">${sg(ev * 100)}%</b><i class="tot">needs ${hv(need) ? need.toFixed(1) + '%' : '—'}</i></div>
+      ${why ? `<div class="n3-why">${why}</div>` : ''}`;
+  };
+  let picks = locked.map(p => { const mkt = p.market, side = p.side || sideOf(p.label, mkt), lbl = (p.label || '').replace(/\s*[+-]\d+\s*$/, '');
+    return `<div class="n3-pk"><div class="n3-pkh"><span>${E(NHL_MKT[mkt] || mkt)} · locked ${E(tm(p.locked_utc || g.locked))}</span>${p.result ? rc(p.result) + (p.result !== 'P' && hv(p.units_won) ? ` <span class="${p.units_won >= 0 ? 'up' : 'dn'}" style="font-weight:800;font-size:12px">${sg(p.units_won, 2)}u</span>` : '') : `<span class="n3-u">${p.units || 1}u</span>`}</div>
+      <div class="n3-pkl"><b>${E(lbl)}</b><span>Locked at <b>${od(p.price)}</b></span></div>
+      ${explain(mkt, side, p.label, p.price, p.ev)}
+      <div class="n3-ft">${hv(p.good_til) ? `<span>Good to <b>${od(p.good_til)}</b></span>` : '<span></span>'}<span>value bar ${Math.round((BAR[mkt] || NHL_EV_MIN) * 100)}%</span></div>
+      ${p.goalie_note ? `<div class="n3-note">⚠ ${E(p.goalie_note)}</div>` : ''}</div>`; }).join('');
+  picks += watch.map(x => { if (x.est) return `<div class="nv">${stWatch} <b style="color:var(--tx)">${E(x.label)}</b> · ${E(x.note)} (model likes this favorite on the moneyline)</div>`;
+    const mkt = mkKey(x.label), side = sideOf(x.label, mkt), xp = parts(mkt, side), til = hv(x.til) ? x.til : goodTo(xp.bet, BAR[mkt] || NHL_EV_MIN);
+    return `<div class="n3-pk w"><div class="n3-pkh"><span>${E(mktOf(x.label))} · watching</span></div>
+      <div class="n3-pkl"><b>${E(x.label)}</b><span>Now <b>${od(x.price)}</b></span></div>
+      ${explain(mkt, side, x.label, x.price, x.ev)}
+      <div class="n3-ft">${hv(til) ? `<span>Good to <b>${od(til)}</b></span>` : '<span></span>'}<span>Not a bet yet · locks next run if it holds</span></div></div>`; }).join('');
+  if (!picks) picks = `<div class="nv">${g.no_pick ? `Locked ${E(tm(g.locked))} · ${E(g.no_pick)}` : 'No value at these prices.'}</div>`;
   const tags = [...[a, h].filter(s => s.b2b).map(s => `${s.abbr} back-to-back`), ...[a, h].filter(s => hv(s.lineup) && Math.abs(s.lineup) >= 0.4).map(s => `${s.abbr} lineup ${s.lineup > 0 ? 'stronger' : 'weaker'} than usual`)];
-  // all prices (same rows as the live "All prices" table)
   const ev = x => hv(x) ? `<span class="${x > 0 ? 'up' : 'soft'}">${sg(x * 100)}%</span>` : '—';
   const rows = [[`${a.abbr} ML`, od(a.ml), od(a.model_ml), ev(evAt(1 - bh, a.ml))], [`${h.abbr} ML`, od(h.ml), od(h.model_ml), ev(evAt(bh, h.ml))]];
   if (hv(g.total)) rows.push([`Over ${g.total}`, od(g.over_odds ?? -110), od(fairOdds(g.p_over)), ev(g.ev_over)], [`Under ${g.total}`, od(g.under_odds ?? -110), od(fairOdds(1 - g.p_over)), ev(g.ev_under)]);
@@ -1020,13 +1111,10 @@ function nhlCard2(g, pw){
                                    [`${h.abbr} Reg`, hv(rg.reg_home) ? od(rg.reg_home) : tm(regPullTime(g)), od(fairOdds(rg.p_reg_home)), hv(rg.reg_home) ? ev(rg.ev_reg_home) : '—']);
   const on = BU.open.has(id);
   return `<div class="gc${locked.length ? ' pick' : watch.length ? ' watching' : ''}${on ? ' open' : ''}" data-cid="${E(id)}">
-    ${ban({ca, ch, al:a.logo, hl:h.logo, an:a.name, hn:h.name, am:recOf(ra), hm:recOf(rh), sa: f ? f.away : rnd(a.pred), sh: f ? f.home : rnd(h.pred), lab})}
-    <div class="bd">${wbar(1 - g.p_home, ca, ch, 'Win chance', `ours ${od(a.model_ml)} · mkt ${od(a.ml)} · blend ${pc(1 - bh)}`, `blend ${pc(bh)} · mkt ${od(h.ml)} · ours ${od(h.model_ml)}`)}
-      <div class="lnt"><span class="h"></span><span class="h">Line</span><span class="h">Model</span><span class="h">Market</span>
-        ${hv(g.total) ? `<span>Total goals</span><span>${g.total}</span><span class="md">${hv(g.exp_total) ? g.exp_total.toFixed(2) : '—'}</span><span></span><span>Over ${g.total} chance</span><span></span><span class="md">${hv(g.p_over) ? pc(g.p_over) : '—'}</span><span>${hv(mOver) ? pc(mOver) : '—'}</span>` : ''}
-        ${hv(rg.p_reg_home) ? `<span>60 min</span><span></span><span class="md" style="grid-column:span 2;text-align:right">${E(a.abbr)} ${pc(rg.p_reg_away)} · OT ${pc(rg.p_reg_draw)} · ${E(h.abbr)} ${pc(rg.p_reg_home)}</span>` : ''}</div>
+    ${ban({ca, ch, al:a.logo, hl:h.logo, an:a.name, hn:h.name, am:recOf(ra), hm:recOf(rh), sa: f ? f.away : (hv(a.pred) ? a.pred.toFixed(1) : '—'), sh: f ? f.home : (hv(h.pred) ? h.pred.toFixed(1) : '—'), lab})}
+    <div class="bd">${win}${ou}${sixty}
+      <div class="n3-gls">${gl(a, ca)}${gl(h, ch)}</div>
       ${picks}
-      <div class="gls">${gl(a)}${gl(h)}</div>
       ${tags.length ? `<div class="tags">${tags.map(t => `<span class="w">${E(t)}</span>`).join('')}</div>` : ''}
       ${tog('All prices')}<div class="more"><div class="pt"><span class="h"></span><span class="h">${E(g.book || 'Vegas')}</span><span class="h">Model</span><span class="h">Value</span>${rows.map(r => r.map(c => `<span>${c}</span>`).join('')).join('')}</div></div>
     </div></div>`;
@@ -1045,7 +1133,7 @@ function nhlView(){
   const nLock = gs.reduce((n, g) => n + (g.picks || []).length, 0), nWatch = gs.filter(g => !(g.picks || []).length).reduce((n, g) => n + nhlWatch(g).filter(x => !x.est).length, 0);
   return `${sb}<div class="sh"><h2>${gs.length} games</h2><span>${nLock} locked · ${nWatch} watching</span></div>
     <div class="sec stack">${gs.map(g => nhlCard2(g, pw)).join('')}</div>
-    <p class="soft" style="font-size:12px;padding:14px 18px 0">Value = expected return per unit at the listed price if our odds are right. Plays lock once both goalies are confirmed.</p>`;
+    <p class="soft" style="font-size:12px;padding:14px 18px 0">Value = expected return per unit at the listed price if our odds are right. Picks lock with the expected goalies; if a different goalie starts, the pick stands with a note.</p>`;
 }
 function powerView(){
   const P = (S.nhl && S.nhl.power) || [];
