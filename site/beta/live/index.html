@@ -131,7 +131,12 @@ function nhlCard(g) {
   const fair = p => has(p) ? odds(fairOdds(p)) : '—';
   const BAR = { ml: NHL_EV_MIN_ML, total: NHL_EV_MIN_TOT, pl: NHL_EV_MIN_PL, reg: NHL_EV_MIN };
   const goodTo = (p, bar) => { if (!has(p) || p <= 0 || p >= 1) return null; const w = (bar + 1 - p) / p; return w >= 1 ? Math.ceil(100 * w) : -Math.floor(100 / w); };
-  const explain = (mkt, side, price, ev) => {
+  const explain = (mkt, side, price, ev, prob) => {
+    if (mkt === 'total') {   // user, Dec 18: totals show just our price vs the market's and the good-to price
+      const p = has(prob) ? prob : parts(mkt, side).bet, til = goodTo(p, BAR.total);
+      return `<div class="n3-ex"><span>Our price</span><b>${fair(p)}</b><i></i><span>Market price</span><b>${odds(price)}</b><i></i>
+        <span class="tot">Good to</span><b class="tot">${has(til) ? odds(til) : '—'}</b><i class="tot ${ev >= 0 ? 'up' : 'dn'}">${sgn(ev * 100, 1)}% value</i></div>`;
+    }
     const x = parts(mkt, side), who = mkt === 'total' ? (side === 'over' ? 'Over' : 'Under') : (side === 'home' ? h.abbr : a.abbr), need = has(price) ? bev(price) : null;
     const rows = [['Our model', x.ours], ['Market (no vig)', x.mkt]]; if (x.blend) rows.push(['Priced on: halfway', x.bet]);
     const why = has(x.ours) && has(x.mkt) ? `Our model gives <b>${esc(who)}</b> ${pc(x.ours)}; the market says ${pc(x.mkt)}. ${x.blend
@@ -143,15 +148,15 @@ function nhlCard(g) {
   let picks = locked.map(p => { const mkt = p.market, side = p.side || sideOf(p.label, mkt), lbl = (p.label || '').replace(/\s*[+-]\d+\s*$/, '');
     return `<div class="n3-pk"><div class="n3-pkh"><span>${esc(NHL_MKT[mkt] || mkt)} &middot; locked ${esc(nhlTime(p.locked_utc || g.locked))}</span>${p.result ? `<span class="n3-res ${p.result}">${p.result}${p.result !== 'P' && has(p.units_won) ? ' ' + sgn(p.units_won, 2) + 'u' : ''}</span>` : `<span class="n3-u">${p.units || 1}u</span>`}</div>
       <div class="n3-pkl"><b>${esc(lbl)}</b><span>Locked at <b>${odds(p.price)}</b></span></div>
-      ${explain(mkt, side, p.price, p.ev)}
-      <div class="n3-ft">${has(p.good_til) ? `<span>Good to <b>${odds(p.good_til)}</b></span>` : '<span></span>'}<span>value bar ${Math.round((BAR[mkt] || NHL_EV_MIN) * 100)}%</span></div>
+      ${explain(mkt, side, p.price, p.ev, p.prob)}
+      ${mkt === 'total' ? '' : `<div class="n3-ft">${has(p.good_til) ? `<span>Good to <b>${odds(p.good_til)}</b></span>` : '<span></span>'}<span>value bar ${Math.round((BAR[mkt] || NHL_EV_MIN) * 100)}%</span></div>`}
       ${p.goalie_note ? `<div class="n3-note">&#9888; ${esc(p.goalie_note)}</div>` : ''}</div>`; }).join('');
   picks += watch.map(x => { if (x.est) return `<div class="n3-why"><b>Watching ${esc(x.label)}</b> &middot; ${esc(x.note)} (model likes this favorite on the moneyline)</div>`;
     const mkt = mktOf(x.label), side = sideOf(x.label, mkt), xp = parts(mkt, side), til = has(x.til) ? x.til : goodTo(xp.bet, BAR[mkt] || NHL_EV_MIN);
     return `<div class="n3-pk w"><div class="n3-pkh"><span>${esc(NHL_MKT[mkt])} &middot; watching</span></div>
       <div class="n3-pkl"><b>${esc(x.label)}</b><span>Now <b>${odds(x.price)}</b></span></div>
       ${explain(mkt, side, x.price, x.ev)}
-      <div class="n3-ft">${has(til) ? `<span>Good to <b>${odds(til)}</b></span>` : '<span></span>'}<span>Not a bet yet &middot; locks next run if it holds</span></div></div>`; }).join('');
+      <div class="n3-ft">${has(til) && mkt !== 'total' ? `<span>Good to <b>${odds(til)}</b></span>` : '<span></span>'}<span>Not a bet yet &middot; locks next run if it holds</span></div></div>`; }).join('');
   if (!picks) picks = `<div class="n3-why">${g.no_pick ? `Locked ${esc(nhlTime(g.locked))} &middot; ${esc(g.no_pick)}` : 'No value at these prices.'}</div>`;
   const lineup = [a, h].filter(s => has(s.lineup) && Math.abs(s.lineup) >= 0.4).map(s => `<b>${esc(s.abbr)}</b> lineup ${s.lineup > 0 ? 'stronger' : 'weaker'} than its recent games`).join(' &middot; ');
   const status = locked.length ? '<span class="n2-st pick">Beta pick</span>' : watch.length ? '<span class="n2-st watch">Watching</span>' : '';
