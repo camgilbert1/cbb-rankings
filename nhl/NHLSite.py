@@ -162,7 +162,7 @@ def build(out_dir, bust=False):
         lk = by_game.get(r['game_id'])
         if lk is not None:
             g['locked'] = _clean(lk['locked_utc'].iloc[0])
-            g['picks'] = [{k: _clean(v) for k, v in p.items() if k in ('market', 'side', 'label', 'price', 'prob', 'ev', 'units',
+            g['picks'] = [{k: _clean(v) for k, v in p.items() if k in ('market', 'side', 'label', 'price', 'line', 'prob', 'ev', 'units',
                                                                          'result', 'units_won', 'locked_utc', 'good_til', 'goalie_note')}
                           for _, p in lk[lk['market'] != 'none'].iterrows()]
             if not g['picks']:

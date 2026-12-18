@@ -1812,6 +1812,7 @@ function nhlGrade(p, f) {
   const hm = f.home - f.away, mine = p.side === 'home' ? hm : -hm;
   if (p.market === 'ml') return mine > 0 ? 'W' : 'L';
   if (p.market === 'reg') return f.reg && mine > 0 ? 'W' : 'L';
+  if (p.line == null || p.line !== p.line) return null;   // no line = can't grade (Dec 17 2026: game-card picks were sent without it)
   if (p.market === 'pl') return mine + p.line > 0 ? 'W' : 'L';
   const tot = f.home + f.away;
   return tot === p.line ? 'P' : (tot > p.line) === (p.side === 'over') ? 'W' : 'L';
