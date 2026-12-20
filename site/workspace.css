@@ -126,6 +126,7 @@ td{border-color:var(--line)!important}
 .tp5{background:var(--spark)!important;color:#fff!important;border-radius:5px!important;transform:none!important}
 .ptime,.pstack .pgame{color:var(--muted)!important;transform:none!important}
 .swipe.mini,.pstack{background:#fff!important;border-radius:14px!important;box-shadow:var(--sh)!important;overflow:hidden}
+.swipe.mini{overflow-x:auto}/* the picks strip must scroll sideways (swipe); hidden above blocked it */
 
 /* game of the night */
 .gotn .lbl{color:var(--green)!important;font-weight:700!important;transform:none!important}
