@@ -12,6 +12,8 @@ on:
 jobs:
   update-data:
     runs-on: ubuntu-latest
+    outputs:
+      site_built: ${{ steps.build.outcome == 'success' }}
 
     steps:
       - name: Checkout code
@@ -136,6 +138,7 @@ jobs:
       # Static website (site/) -> GitHub Pages. Runs even if an earlier step failed, so the site
       # still refreshes with whatever data is in Databricks.
       - name: Build website data
+        id: build
         if: ${{ !cancelled() }}
         timeout-minutes: 15
         env:
@@ -144,8 +147,10 @@ jobs:
           DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
         run: python BuildSite.py
 
+      # Dec 20 2026: a Databricks error failed the build, the site uploaded anyway with no data/ and went live empty.
+      # Only upload (and deploy) when the build worked; otherwise the last good site stays up.
       - name: Upload website
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         uses: actions/upload-pages-artifact@v3
         with:
           path: site
@@ -160,7 +165,7 @@ jobs:
 
   deploy-site:
     needs: update-data
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && needs.update-data.outputs.site_built == 'true' }}
     runs-on: ubuntu-latest
     concurrency:              # shared with deploy-site.yml: one Pages deploy at a time
       group: pages
