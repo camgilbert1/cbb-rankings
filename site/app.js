@@ -1631,14 +1631,15 @@ const playCard = (p, i) => `<div class="bb" data-play="${i}" style="--c:${esc(p.
   <div style="min-width:0"><div class="t">${esc(p.pick)}</div><div class="s"><b>${odds(p.price)}</b> · ${esc(p.game)}${p.time ? ' · ' + esc(p.time) : ''} · ${esc(p.note)}</div></div>
   <div class="r"><div class="e">${esc(p.edge)}<small>${esc(p.small)}</small></div><span class="st ${p.status}">${ST_LABEL[p.status] || p.status}</span></div></div>`;
 const miniCard = (p, i) => `<button type="button" class="mrow" data-play="${i}" style="--c:${esc(p.color || '#ff9f3a')}">${p.logo ? `<img src="${esc(p.logo)}" alt="">` : '<span></span>'}
-  ${p.top ? '<span class="tp5">Top</span>' : ''}<span class="mp">${p.showGame ? `${esc(p.game)}<small class="mg">${esc(p.pick)}${p.time ? ' · ' + esc(p.time) : ''}</small>` : esc(p.pick)}</span><span class="mo">${odds(p.price)}</span><span class="me ${p.status}">${p.status === 'W' || p.status === 'L' || p.status === 'P' ? ST_LABEL[p.status] : esc(p.edge)}</span></button>`;
+  ${p.top ? '<span class="tp5">Top</span>' : ''}<span class="mp">${p.showGame ? `${esc(p.game)}<small class="mg">${esc(p.pick)}${p.time ? ' · ' + esc(p.time) : ''}</small>` : `${esc(p.pick)}${p.showTime && p.time ? `<small class="mg">${esc(p.time)}</small>` : ''}`}</span><span class="mo">${odds(p.price)}</span><span class="me ${p.status}">${p.status === 'W' || p.status === 'L' || p.status === 'P' ? ST_LABEL[p.status] : esc(p.edge)}</span></button>`;
 let PLAYS = [];
 function picksGroups(sport, sub) {
   const G = [];
   const add = (sp, title, plays, empty) => { if (plays.length || empty) G.push({ sp, title, plays, empty }); };
   const dP = sport === 'cbb' && S.ui.picks ? S.ui.picks.date : S.meta.today, dH = sport === 'cbb' && S.ui.h1 ? S.ui.h1.date : S.meta.today;
   const dN = nhlDay();   // NHL page shows today only
-  if (sport === 'home' || (sport === 'cbb' && sub === 'picks')) { add('Hoops', 'Spread', cbbPlays('ats', dP)); add('Hoops', 'Totals', cbbPlays('ou', dP)); }
+  if (sport === 'home' || (sport === 'cbb' && sub === 'picks')) { const t = p => ({ ...p, showTime: sport === 'cbb' });   // Games tab rows show the start time, like 1H
+    add('Hoops', 'Spread', cbbPlays('ats', dP).map(t)); add('Hoops', 'Totals', cbbPlays('ou', dP).map(t)); }
   if (sport === 'home' || (sport === 'cbb' && sub === 'h1')) add('Hoops', '1H', cbbPlays('h1', dH));
   if (sport === 'home' || (sport === 'nhl' && sub === 'games')) {
     const n = nhlToday().filter(g => !(g.picks || []).length).reduce((k, g) => k + nhlWatch(g).length, 0);
