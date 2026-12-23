@@ -403,9 +403,15 @@ def rebuild_gold_table(year=2027):
             ORDER BY overall_rank
         """)
 
+        print("✓ gold_team_rankings rebuilt successfully")
+        try:      # keep this morning's ratings for training (Dec 22 2026); a failure never blocks the pull
+            import KenPomDaily
+            KenPomDaily.snapshot_today(cursor, year)
+        except Exception as e:
+            print(f"::warning::KenPom day-of snapshot failed ({type(e).__name__}: {e})")
+
         cursor.close()
         connection.close()
-        print("✓ gold_team_rankings rebuilt successfully")
 
     except Exception as e:
         print(f"❌ Error rebuilding gold table: {e}")

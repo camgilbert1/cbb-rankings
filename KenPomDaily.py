@@ -10,6 +10,9 @@ played); a game before the first archive date uses the earliest one (KenPom's pr
 end-of-season ratings. Non-D1 sides (not in d1_teams.py for that season) stay blank.
 """
 
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
 import numpy as np
 import pandas as pd
 
@@ -28,6 +31,28 @@ def load_daily(cursor, season):
     df = cursor.fetchall_arrow().to_pandas()
     df['rating_date'] = pd.to_datetime(df['rating_date'])
     return df
+
+
+def snapshot_today(cursor, season):
+    """Save this morning's ratings (the gold table just rebuilt by APIPull.py) as today's day-of ratings. Called by the
+    PC's 4:45 AM MT KenPom task, or by the daily workflow when it had to download KenPom itself. The first save of a
+    day is kept, and nothing is saved after 11 AM Eastern, when ratings could include some of today's results (a day
+    without a save uses the latest earlier day)."""
+    now = datetime.now(ZoneInfo('America/New_York'))
+    if now.hour >= 11:
+        print(f"  KenPom day-of snapshot skipped ({now:%H:%M} ET is after 11 AM)")
+        return
+    day = now.date().isoformat()
+    cursor.execute(f"SELECT COUNT(*) FROM {TABLE} WHERE season = {int(season)} AND rating_date = '{day}'")
+    if cursor.fetchone()[0]:
+        print(f"  KenPom day-of snapshot for {day} already saved")
+        return
+    cursor.execute(f"""
+        INSERT INTO {TABLE} (season, rating_date, team_name, adj_em, adj_o, adj_d, tempo)
+        SELECT {int(season)}, DATE'{day}', team_name, adj_efficiency_margin, adj_offensive_efficiency,
+               adj_defensive_efficiency, adj_tempo
+        FROM workspace.default_gold.gold_team_rankings""")
+    print(f"  KenPom day-of snapshot uploaded for {day}")
 
 
 def apply_day_of(games, season, daily, verbose=True):
