@@ -30,7 +30,8 @@ FILES = ['games.parquet', 'shots.parquet', 'goalies.parquet', 'shot_xg.parquet',
          'goalie_starters_log.parquet', 'onice.parquet', 'xg_model_20262027.json',
          'predictions.parquet', 'predictions_log.parquet', 'picks.parquet', 'updated.json', 'reg_odds.parquet', 'power.parquet',
          'props.parquet', 'props_log.parquet', 'props_picks.parquet', 'espn_athletes.parquet',
-         'edge_snapshots.parquet', 'stints.parquet', 'player_ratings.parquet']      # daily NHL EDGE team stats (NHLEdge, Dec 15 2026)
+         'edge_snapshots.parquet', 'stints.parquet', 'player_ratings.parquet',      # daily NHL EDGE team stats (NHLEdge, Dec 15 2026)
+         'injuries_log.parquet']      # ESPN injury list at every run (NHLLineup.log_injuries, Dec 22 2026)
 SITE_FILES = ['predictions.parquet', 'picks.parquet', 'power.parquet', 'props.parquet', 'props_picks.parquet']   # what the website build needs
 
 

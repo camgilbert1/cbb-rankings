@@ -491,6 +491,11 @@ def predict(day=None, update=None, save=False):
     rows['goalie_rating'] = rows['opp_id'].map(abbr).map(g_rate).fillna(0.0)
     # tonight's lineups: each team's last lineup minus players ESPN lists Out / injured reserve
     out_ids, inj = LU.injured_out()
+    if save:
+        try:
+            LU.log_injuries(inj, now)                         # for a later returning-players test (never blocks predictions)
+        except Exception as e:
+            print(f'::warning::injury log failed: {type(e).__name__}: {e}')
     lf = LU.upcoming_features(up, out_ids)
     rows = LU.attach(rows, lf)
     removed = lf.groupby('team_id')['n_dressed'].first()

@@ -15,6 +15,7 @@ import glob
 import gzip
 import json
 import os
+import re
 import sys
 
 import numpy as np
@@ -235,6 +236,12 @@ INJURIES = 'https://site.api.espn.com/apis/site/v2/sports/hockey/nhl/injuries'
 OUT_STATUSES = ('Out', 'Injured Reserve')      # Day-To-Day players are assumed to play
 
 
+def _espn_id(athlete):
+    """ESPN player id, read from the player-page link (the injury feed has no id field)."""
+    ids = re.findall(r'/id/(\d+)', ' '.join(str(x.get('href')) for x in athlete.get('links') or []))
+    return ids[0] if ids else None
+
+
 def injured_out():
     """ESPN's current injury list -> (set of NHL player ids listed Out / IR among recent skaters, table of all listed).
     Matched by team + first initial + last name, accents ignored."""
@@ -246,7 +253,9 @@ def injured_out():
     s = _load()
     g = pd.read_parquet(os.path.join(PARSED, 'games.parquet'))
     abbr = {**dict(zip(g['home_id'], g['home_abbrev'])), **dict(zip(g['away_id'], g['away_abbrev']))}
-    recent = s[s['game_date'] >= s['game_date'].max()[:4]].groupby('player_id').tail(1)
+    since = (pd.Timestamp(s['game_date'].max()) - pd.Timedelta(days=365)).strftime('%Y-%m-%d')      # was "this calendar
+    # year", which matched almost nobody in the first days of January, so injured players stayed in lineups
+    recent = s[s['game_date'] >= since].groupby('player_id').tail(1)
     recent = recent.assign(key=recent['name'].map(plain), team=recent['team_id'].map(abbr))
     rows = []
     for t in j.get('injuries', []):
@@ -257,12 +266,35 @@ def injured_out():
             m = recent[recent['key'] == key]
             if len(m) > 1 and team:
                 m = m[m['team'] == team]
+            if len(m) > 1:                              # same name on one team (Vancouver's two Elias Petterssons): use position
+                m = m[m['pos'] == ('D' if (a.get('position') or {}).get('abbreviation') == 'D' else 'F')]
             rows.append({'name': a.get('displayName'), 'status': i.get('status'), 'return': (i.get('details') or {}).get('returnDate'),
+                         'espn_id': _espn_id(a), 'listed_utc': i.get('date'), 'note': i.get('shortComment'),
                          'player_id': int(m['player_id'].iloc[0]) if len(m) == 1 else None,
                          'team': m['team'].iloc[0] if len(m) == 1 else team})
     inj = pd.DataFrame(rows)
     out = set(inj[inj['status'].isin(OUT_STATUSES) & inj['player_id'].notna()]['player_id'].astype(int))
     return out, inj
+
+
+INJURY_LOG = os.path.join(PARSED, 'injuries_log.parquet')
+
+
+def log_injuries(inj, now):
+    """Save ESPN's whole injury list as this run saw it (one row per listed player per run; started Dec 22 2026).
+    Not a model input. A returning player isn't in his team's last lineup, so he's missing from tonight's until he has
+    played; this log shows how early players come off the list and how often they then play that night, which decides
+    whether coming off the list can put a player back in the lineup."""
+    if inj.empty:
+        print('Injury log: ESPN list was empty, nothing saved')
+        return
+    new = inj.assign(run_utc=now.isoformat(timespec='seconds'))
+    old = pd.read_parquet(INJURY_LOG) if os.path.exists(INJURY_LOG) else pd.DataFrame()
+    out = pd.concat([old, new], ignore_index=True) if len(old) else new
+    out['player_id'] = out['player_id'].astype('Int64')
+    out.to_parquet(INJURY_LOG + '.tmp', index=False)
+    os.replace(INJURY_LOG + '.tmp', INJURY_LOG)
+    print(f'Injury log: {len(new)} listed players saved ({len(out)} rows)')
 
 
 def attach(t, feats):
