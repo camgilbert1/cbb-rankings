@@ -10,7 +10,7 @@ const MODELS = [
 ];
 const OFFICIAL = 'v3';
 const WIN_PAYOUT = 100 / 110;   // a 1u bet at -110 wins 0.91u
-const S = { meta: null, teams: {}, games: [], ui: {} };
+const S = { meta: null, teams: {}, games: [], ui: {}, off: {} };
 const $app = document.getElementById('app');
 
 /* ---------------- helpers ---------------- */
@@ -127,9 +127,31 @@ async function load() {
   const [meta, teams, games] = await Promise.all([get('meta'), get('teams'), get('games')]);
   S.meta = meta; S.teams = teams; S.games = games.filter(hasModel);
   S.nhl = await get('nhl').catch(() => null);   // NHL page data (NHLSite.py); the CBB site works without it
+  await checkOffDays();
   const t = new Date(meta.generated_at);
   document.getElementById('updated').textContent =
     'Data updated ' + t.toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' ET';
+}
+
+/* Days off (Dec 25 2026): if the data has nothing for today, ask ESPN's schedule. No games = the pages say so instead of
+   showing the last slate. Games not posted yet: last night's slate stays up until the model runs; an older one is not shown.
+   If ESPN can't be reached nothing changes. S.off[sport] = message; S.liveDay = the CBB day live scores still grade. */
+async function checkOffDays() {
+  const day = new Date(Date.now() - 6 * 3600e3).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });   // a day runs 6 AM to 6 AM ET
+  const last = xs => xs.reduce((m, g) => g.date > m ? g.date : m, '');
+  const check = async (sp, path, latest) => {
+    if (latest >= day) return;
+    try {
+      const r = await fetch(`https://site.api.espn.com/apis/site/v2/sports/${path}dates=${day.replace(/-/g, '')}`, { cache: 'no-store', signal: AbortSignal.timeout(5000) });
+      const ev = r.ok && (await r.json()).events; if (!Array.isArray(ev)) return;
+      const n = ev.filter(e => !/POSTPONED|CANCELED/.test(((e.status || {}).type || {}).name || '')).length;
+      if (!n) S.off[sp] = 'No games today'; else if (latest < dayBefore(day)) S.off[sp] = "Today's games aren't posted yet";
+    } catch (e) { /* keep the last slate */ }
+  };
+  await Promise.all([check('cbb', 'basketball/mens-college-basketball/scoreboard?groups=50&limit=400&', last(S.games)),
+    S.nhl && check('nhl', 'hockey/nhl/scoreboard?', last(S.nhl.games))]);
+  S.day = day; S.liveDay = S.meta.today;
+  if (S.off.cbb) S.meta.today = day;
 }
 
 /* ---------------- live record (today only) ----------------
@@ -142,7 +164,7 @@ const LIVE = { finals: {}, halves: {}, at: null, err: false, timer: null };
 async function fetchLive() {
   try {
     const r = await fetch('https://site.api.espn.com/apis/site/v2/sports/basketball/mens-college-basketball/scoreboard'
-      + `?dates=${S.meta.today.replace(/-/g, '')}&groups=50&limit=400`, { cache: 'no-store' });
+      + `?dates=${S.liveDay.replace(/-/g, '')}&groups=50&limit=400`, { cache: 'no-store' });
     if (!r.ok) throw new Error(r.status);
     const finals = {}, halves = {};
     for (const ev of (await r.json()).events || []) {
@@ -163,7 +185,7 @@ async function fetchLive() {
 }
 // Today's game with live scores filled in (stored scores always win)
 function liveGame(g) {
-  if (g.date !== S.meta.today) return g;
+  if (g.date !== S.liveDay) return g;
   const same = `${g.home.id}-${g.away.id}`, flip = `${g.away.id}-${g.home.id}`;
   const pick = m => m[same] ? m[same] : m[flip] ? { home: m[flip].away, away: m[flip].home } : null;
   return { ...g, final: g.final || pick(LIVE.finals), h1_final: g.h1_final || pick(LIVE.halves) };
@@ -249,11 +271,11 @@ function cbbFinalBar(g, half = false) {
   return half ? finalBar(shortName(x.away), shortName(x.home), x.h1_final, '1st half', { away: v3.h1_away, home: v3.h1_home })
               : finalBar(shortName(x.away), shortName(x.home), x.final, 'Final', { away: v3.away, home: v3.home });
 }
-const cbbUnfinished = () => S.games.some(g => g.date === S.meta.today && !liveGame(g).final);
+const cbbUnfinished = () => S.games.some(g => g.date === S.liveDay && !liveGame(g).final);
 async function refreshLive() {
   await fetchLive();
   for (const kind of ['picks', 'h1']) { const el = document.getElementById('live-' + kind); if (el) el.outerHTML = recBar(kind); }
-  const today = new Map(S.games.filter(g => g.date === S.meta.today).map(g => [cardId(g), g]));
+  const today = new Map(S.games.filter(g => g.date === S.liveDay).map(g => [cardId(g), g]));
   document.querySelectorAll('[data-live]').forEach(el => {
     const [id, mk] = el.dataset.live.split('|'), g = today.get(id);
     if (g) el.outerHTML = pickChip(g, mk);
@@ -385,7 +407,10 @@ function renderSoon(k) {
    later in the day and can be re-run as goalies are confirmed; each run replaces games that haven't started.
    No official picks yet: "Value" = expected return per 1u at the Vegas price if our odds are right. */
 const nhlDates = () => S.nhl ? [...new Set(S.nhl.games.map(g => g.date))].sort().reverse() : [];
-const nhlToday = () => { const d = nhlDates()[0]; return d ? S.nhl.games.filter(g => g.date === d) : []; };
+const nhlSlate = () => nhlDates()[0];                       // last slate the model ran (live scores grade this one)
+const nhlDay = () => S.off.nhl ? S.day : nhlSlate();        // day the pages show
+const nhlOn = d => d ? S.nhl.games.filter(g => g.date === d) : [];
+const nhlToday = () => nhlOn(nhlDay());
 const odds = x => has(x) ? (x > 0 ? '+' : '') + Math.round(x) : '—';
 const evCell = (ev, best) => has(ev) ? `<span class="num ${ev > 0 ? 'pos' : 'mut'}${best ? ' ev-best' : ''}">${ev > 0 ? '+' : ''}${(ev * 100).toFixed(1)}%</span>` : '<span>—</span>';
 const nhlTime = iso => iso ? new Date(iso).toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }) + ' ET' : '';
@@ -585,17 +610,17 @@ function renderNHL() {
   const dates = nhlDates();
   if (!dates.length) { renderSoon('nhl'); return; }
   const ui = S.ui.nhl = S.ui.nhl || {};
-  const day = dates[0];   // today's slate only (past days live in Results)
+  const day = nhlDay();   // today's slate only (past days live in Results)
   const gs = S.nhl.games.filter(g => g.date === day).sort((x, y) => (x.time || '').localeCompare(y.time || ''));
   const conf = gs.reduce((n, g) => n + [g.away, g.home].filter(s => s.goalie && s.goalie.status === 'Confirmed').length, 0);
   const run = S.nhl.last_run ? new Date(S.nhl.last_run).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' ET' : '—';
   $app.innerHTML = `
     <div class="page-head"><div><h1>NHL <em>games</em> <span class="tag beta">BETA</span></h1>
-      <div class="sub">${niceDate(day, { weekday: 'long', month: 'long', day: 'numeric' })} · ${gs.length} games · ${conf} of ${gs.length * 2} goalies confirmed · model run ${run}</div></div></div>
+      <div class="sub">${niceDate(day, { weekday: 'long', month: 'long', day: 'numeric' })}${S.off.nhl ? '' : ` · ${gs.length} games · ${conf} of ${gs.length * 2} goalies confirmed · model run ${run}`}</div></div></div>
     ${nhlViews('games')}
     ${nhlScoreboard('games')}
-    <div class="nhl-note mut"><b>Model</b> = our fair odds. <b>Value</b> = expected return per unit at the listed price. Plays lock with the expected goalies; if a different goalie starts, the pick stands with a note.</div>
-    <div class="cards">${gs.map(nhlCard).join('')}</div>`;
+    ${S.off.nhl ? `<div class="empty">${S.off.nhl}.</div>` : `<div class="nhl-note mut"><b>Model</b> = our fair odds. <b>Value</b> = expected return per unit at the listed price. Plays lock with the expected goalies; if a different goalie starts, the pick stands with a note.</div>
+    <div class="cards">${gs.map(nhlCard).join('')}</div>`}`;
   $app.querySelectorAll('[data-day]').forEach(b => b.onclick = () => { ui.day = b.dataset.day; renderNHL(); });
 }
 // Games / Results / Power / Props switch at the top of the NHL page
@@ -689,7 +714,7 @@ function renderNHLProps() {
   const wire = () => { $app.querySelectorAll('[data-pm]').forEach(b => b.onclick = () => { ui.mkt = b.dataset.pm; renderNHLProps(); });
     $app.querySelectorAll('[data-pg]').forEach(b => b.onclick = () => { ui.grp = b.dataset.pg; renderNHLProps(); }); };
   if (!P) { $app.innerHTML = `${head('')}<div class="empty">${M.name} props are built at the next NHL run.</div>`; wire(); return; }
-  const L = P.slate || [], logos = P.logos || {}, evMin = P.ev_min_blend ?? 0.05;
+  const L = S.off.nhl ? [] : P.slate || [], logos = P.logos || {}, evMin = P.ev_min_blend ?? 0.05;
   const sideP = p => has(p.ev_bl_over) ? (p.locked ? (p.locked === 'over' ? p.ev_bl_over : p.ev_bl_under) : propBlendEv(p)) : -1;
   const isVal = p => p.locked || sideP(p) >= evMin;   // 5%+ value on the 50/50 blend of our chance and DraftKings'
   // one play per player: the locked row, else his best (main line or one ladder rung), best value first
@@ -703,6 +728,7 @@ function renderNHLProps() {
   const thead = '<thead><tr><th>Player</th><th class="num">Line</th><th class="num">Proj</th><th class="num pp-o">Over %</th><th>Play</th></tr></thead>';
   let body;
   if (ui.view === 'results') body = propsResults(P, mk);
+  else if (S.off.nhl) body = `<div class="empty">${S.off.nhl}.</div>`;
   else {
     const show = ui.view === 'value' ? ranked : L.filter(p => !isRung(p) || inRank.has(p));   // ladder rungs only when they're the pick
     if (ui.view === 'value') {   // one list, highest % first: most people play the top 3-5
@@ -873,13 +899,14 @@ function gameCard(g, showDate = false) {
 /* Date pickers on Picks and 1H show only the 3 most recent days (today and the two before).
    Season records still use every game in S.games. */
 const DAYS_SHOWN = 3;
-const recentDates = () => [...new Set(S.games.map(g => g.date))].filter(d => d <= S.meta.today).sort().reverse().slice(0, DAYS_SHOWN);
+const recentDates = () => [...new Set([...S.games.map(g => g.date), ...(S.off.cbb ? [S.meta.today] : [])])].filter(d => d <= S.meta.today).sort().reverse().slice(0, DAYS_SHOWN);
 const dayBefore = ymd => { const d = new Date(ymd + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10); };
 
 function renderPicks() {
   const dates = recentDates();
   const ui = S.ui.picks = S.ui.picks || { date: dates.includes(S.meta.today) ? S.meta.today : dates[0], filter: 'all' };
   const day = S.games.filter(g => g.date === ui.date);
+  const off = ui.date === S.meta.today && S.off.cbb;
   const isPick = g => !!(betOf(g, OFFICIAL) || betOf(g, OFFICIAL, 'ou'));
   const picks = day.filter(isPick);
   const nAts = day.filter(g => betOf(g, OFFICIAL)).length, nOu = day.filter(g => betOf(g, OFFICIAL, 'ou')).length;
@@ -924,19 +951,19 @@ function renderPicks() {
         <span class="pr-prob num">${fmt(shownProb(b.prob, mk) * 100, 0)}%</span></button>`).join('')}</div></details>` : '';
   $app.innerHTML = `
     <div class="page-head"><div><h1>${ui.date === S.meta.today ? "Tonight's Games" : 'Games'}</h1>
-      <div class="sub">${niceDate(ui.date, { weekday: 'long', month: 'long', day: 'numeric' })} · ${day.length} games · official picks are v3 bets the model rates ${fmt((S.meta.bet_threshold || .6) * 100, 0)}%+ · % shown is the track-record chance</div></div>
+      <div class="sub">${niceDate(ui.date, { weekday: 'long', month: 'long', day: 'numeric' })}${off ? '' : ` · ${day.length} games · official picks are v3 bets the model rates ${fmt((S.meta.bet_threshold || .6) * 100, 0)}%+ · % shown is the track-record chance`}</div></div>
       <select class="select" id="date">${dates.map(d => `<option value="${d}" ${d === ui.date ? 'selected' : ''}>${niceDate(d)}</option>`).join('')}</select></div>
-    ${v3Ran ? '' : `<div class="notice">v3 picks unavailable for this day${S.meta.box_through ? ` (box-score data through ${esc(niceDate(S.meta.box_through))})` : ''}.</div>`}
+    ${v3Ran || off ? '' : `<div class="notice">v3 picks unavailable for this day${S.meta.box_through ? ` (box-score data through ${esc(niceDate(S.meta.box_through))})` : ''}.</div>`}
     ${playsBar}
     ${recBar('picks')}
-    <div class="controls">
+    <div class="controls"${off ? ' style="display:none"' : ''}>
       <button class="chip ${ui.filter === 'all' ? 'on' : ''}" data-f="all">All games <span class="mut">${day.length}</span></button>
       <button class="chip ${ui.filter === 'picks' ? 'on' : ''}" data-f="picks">Official picks only <span class="mut">${picks.length}</span></button>
       <span class="spacer"></span>
       <input class="search" id="gq" type="search" placeholder="Search teams…" value="${esc(ui.q || '')}" aria-label="Search teams">
     </div>
     ${q ? `<div class="mut small" style="margin:-6px 0 10px">${gs.length} game${gs.length === 1 ? '' : 's'} matching “${esc(ui.q)}” on this day</div>` : ''}
-    ${gs.length ? `<div class="cards">${gs.map(g => gameCard(g, false)).join('')}</div>` : `<div class="empty">${q ? `No games on this day match “${esc(ui.q)}”.` : ui.filter === 'picks' ? 'No official picks this day.' : 'No games this day.'}</div>`}`;
+    ${gs.length ? `<div class="cards">${gs.map(g => gameCard(g, false)).join('')}</div>` : `<div class="empty">${off ? off + '.' : q ? `No games on this day match “${esc(ui.q)}”.` : ui.filter === 'picks' ? 'No official picks this day.' : 'No games this day.'}</div>`}`;
   document.getElementById('date').onchange = e => { ui.date = e.target.value; renderPicks(); };
   document.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { ui.filter = b.dataset.f; renderPicks(); });
   const gq = document.getElementById('gq');
@@ -1042,6 +1069,7 @@ function renderH1() {
   const day = S.games.filter(g => g.date === ui.date);
   const q = (ui.q || '').trim().toLowerCase();
   const matches = g => [g.home, g.away].some(s => [s.name, s.short, shortName(s)].some(n => (n || '').toLowerCase().includes(q)));
+  const off = ui.date === S.meta.today && S.off.cbb;
   const hasH1 = g => g[OFFICIAL] && g[OFFICIAL].h1_home !== null && g[OFFICIAL].h1_home !== undefined;
   let gs = (q ? day.filter(matches) : day).filter(hasH1);
   // Sort: tip time, or biggest O/U / spread gap vs the 1H market (games without a line go last)
@@ -1109,11 +1137,11 @@ function renderH1() {
     </div>`;
   $app.innerHTML = `
     <div class="page-head"><div><h1>First Half</h1>
-      <div class="sub">${niceDate(ui.date, { weekday: 'long', month: 'long', day: 'numeric' })} · v3 first-half predictions · official 1H O/U picks at ${fmt(H1_OU_THRESHOLD * 100, 0)}%+ vs the 1H market line</div></div>
+      <div class="sub">${niceDate(ui.date, { weekday: 'long', month: 'long', day: 'numeric' })}${off ? '' : ` · v3 first-half predictions · official 1H O/U picks at ${fmt(H1_OU_THRESHOLD * 100, 0)}%+ vs the 1H market line`}</div></div>
       <select class="select" id="date">${dates.map(d => `<option value="${d}" ${d === ui.date ? 'selected' : ''}>${niceDate(d)}</option>`).join('')}</select></div>
     ${h1PlaysBar(day, ui)}
     ${recBar('h1')}
-    <div class="controls">
+    <div class="controls"${off ? ' style="display:none"' : ''}>
       <select class="select" id="h1sort" aria-label="Sort games">
         <option value="time" ${ui.sort === 'time' ? 'selected' : ''}>Sort: Tip time</option>
         <option value="ou" ${ui.sort === 'ou' ? 'selected' : ''}>Sort: Biggest O/U gap</option>
@@ -1122,7 +1150,7 @@ function renderH1() {
       <span class="spacer"></span>
       <input class="search" id="gq" type="search" placeholder="Search teams…" value="${esc(ui.q || '')}" aria-label="Search teams"></div>
     ${gs.length ? `<div class="cards">${gs.map(g => h1Card(g, false)).join('')}</div>`
-      : `<div class="empty">${q ? `No first-half predictions on this day match “${esc(ui.q)}”.` : ui.big ? 'No official 1H O/U picks this day.' : 'No first-half predictions for this day (they start Nov 18, 2026).'}</div>`}`;
+      : `<div class="empty">${off ? off + '.' : q ? `No first-half predictions on this day match “${esc(ui.q)}”.` : ui.big ? 'No official 1H O/U picks this day.' : 'No first-half predictions for this day (they start Nov 18, 2026).'}</div>`}`;
   document.getElementById('date').onchange = e => { ui.date = e.target.value; renderH1(); };
   document.getElementById('h1sort').onchange = e => { ui.sort = e.target.value; renderH1(); };
   document.getElementById('h1big').onclick = () => { ui.big = !ui.big; renderH1(); };
@@ -1584,7 +1612,6 @@ function renderResults() {
    Picks = real bets only: CBB official picks (ATS, O/U, 1H) and NHL beta picks / props that have LOCKED.
    NHL plays that are still waiting on goalies stay on their game cards as "Watching". */
 const pctS = p => Math.round(p * 100) + '%';
-const nhlDay = () => nhlDates()[0];
 const cbbToday = () => S.games.filter(g => g.date === S.meta.today);
 const sideOf = (g, s) => g[s] || {};
 const byStart = (x, y) => (x.start || '').localeCompare(y.start || '') || y.w - x.w;   // picks lists: start time, then best value
@@ -1643,7 +1670,7 @@ function picksGroups(sport, sub) {
   if (sport === 'home' || (sport === 'cbb' && sub === 'h1')) add('Hoops', '1H', cbbPlays('h1', dH));
   if (sport === 'home' || (sport === 'nhl' && sub === 'games')) {
     const n = nhlToday().filter(g => !(g.picks || []).length).reduce((k, g) => k + nhlWatch(g).length, 0);
-    add('NHL', 'Game lines', nhlPlaysLocked(dN), `No NHL bets locked yet${n ? ` · ${n} watching on the game cards (waiting on goalies)` : ''}. <a href="#/nhl">NHL games ›</a>`);
+    add('NHL', 'Game lines', nhlPlaysLocked(dN), S.off.nhl ? '' : `No NHL bets locked yet${n ? ` · ${n} watching on the game cards (waiting on goalies)` : ''}. <a href="#/nhl">NHL games ›</a>`);
   }
   if (sport === 'home' || (sport === 'nhl' && sub === 'props')) add('NHL', 'Props', propPlays());
   return G;
@@ -1748,8 +1775,10 @@ function gotnCard(best, i) {
 }
 function renderHome() {
   const nh = S.nhl ? nhlToday().length : 0, nc = cbbToday().length;
+  const offTxt = sp => !S.off[sp] ? '' : S.off[sp] === 'No games today' ? 'no games' : 'not posted yet';
   $app.innerHTML = `<div class="page-head"><div><h1>Tonight's <em>board</em></h1>
-      <div class="sub">${niceDate(S.meta.today, { weekday: 'long', month: 'long', day: 'numeric' })} · Hoops ${nc} games · NHL ${nh} games</div></div></div>
+      <div class="sub">${niceDate(S.meta.today, { weekday: 'long', month: 'long', day: 'numeric' })} · Hoops ${offTxt('cbb') || nc + ' games'} · NHL ${offTxt('nhl') || nh + ' games'}</div></div></div>
+    ${S.off.cbb && S.off.nhl ? `<div class="empty">${S.off.cbb === S.off.nhl ? S.off.cbb : "Today's games aren't posted yet"}.</div>` : ''}
     <div id="gotn-slot"></div>`;
   // injectPicks (called by the router) puts Picks right under the title; the game of the night goes after it
   setTimeout(() => { const slot = document.getElementById('gotn-slot'); if (!slot) return; slot.innerHTML = gotnHTML();
@@ -1776,7 +1805,7 @@ for (const [name, sp, sub] of [['renderPicks', 'cbb', 'picks'], ['renderH1', 'cb
 // Redesign: the Today / Last 7 record box as a compact scoreboard (same data, same live refresh by id)
 function recBar(kind) {
   const mks = kind === 'h1' ? [['h1', '1H O/U']] : [['ats', 'ATS'], ['ou', 'O/U']];
-  const T = todayTally(kind), l7 = daysBack(7), wk = S.games.filter(g => l7.has(g.date));
+  const T = todayTally(kind), l7 = daysBack(7), wk = S.games.filter(g => l7.has(g.date)).map(liveGame);
   const cell = (s, pend) => {
     const has_ = s.w + s.l + s.p;
     const main = has_ ? `<b>${recStr(s)}</b><i class="${s.units >= 0 ? 'pos' : 'neg'}">${unitsStr(s.units)}</i>` : pend ? '' : '<b class="mut">—</b>';
@@ -1812,7 +1841,7 @@ function nhlScoreboard(kind) {
     const parts = MK.map(([mk, lab]) => [lab, T.filter(p => p.market === mk)]).filter(([, ps]) => ps.length);
     return `<div class="recbar sb sbday"><div class="sb-h"><span class="sb-t">Scoreboard</span><span class="sb-live">${esc(niceDate(day, { weekday: 'short', month: 'short', day: 'numeric' }))}</span>
         <a class="sb-go" href="#/nhl/results">Full results ›</a></div>
-      <div class="sbday-tot">${T.length ? line(tally(T)) : '<div class="sb-v"><b class="mut">no picks yet today</b></div>'}</div>
+      <div class="sbday-tot">${T.length ? line(tally(T)) : '<div class="sb-v"><b class="mut">' + (S.off.nhl === 'No games today' ? 'no picks today' : 'no picks yet today') + '</b></div>'}</div>
       ${parts.length ? `<details class="sbday-d"><summary>By bet ▾</summary>${parts.map(([lab, ps]) => `<div class="sbday-r"><span class="sb-m">${lab}</span>${line(tally(ps))}</div>`).join('')}</details>` : ''}</div>`;
   }
   const rows = MK.map(([mk, lab]) => { const ps = H.filter(p => p.market === mk);
@@ -1829,10 +1858,10 @@ function nhlScoreboard(kind) {
    official results. Regulation picks lose if the game went to OT / shootout; a prop player who didn't dress is void. */
 const NHL_ESPN_ABBR = { NJ: 'NJD', SJ: 'SJS', TB: 'TBL', LA: 'LAK', UTAH: 'UTA', MON: 'MTL', CLS: 'CBJ' };
 const NLIVE = { finals: {}, box: {}, at: null, timer: null };   // box: game -> player -> { sog, pts }
-const nhlUnfinished = () => nhlToday().some(g => !NLIVE.finals[g.away.abbr + '@' + g.home.abbr]);   // final-score bars
+const nhlUnfinished = () => nhlOn(nhlSlate()).some(g => !NLIVE.finals[g.away.abbr + '@' + g.home.abbr]);   // final-score bars
 const allPropHist = () => ['props', 'props_pts', 'props_sv'].flatMap(k => (S.nhl[k] || {}).history || []);
 async function fetchNhlLive() {
-  const day = S.nhl && nhlDay(); if (!day) return;
+  const day = S.nhl && nhlSlate(); if (!day) return;
   const sb = await fetch(`https://site.api.espn.com/apis/site/v2/sports/hockey/nhl/scoreboard?dates=${day.replace(/-/g, '')}`, { cache: 'no-store' }).then(r => r.json());
   const P = allPropHist();
   const want = new Set(P.filter(p => p.game_date === day && !p.result).map(p => p.away_abbrev + '@' + p.home_abbrev));
@@ -1870,10 +1899,10 @@ function nhlGrade(p, f) {
   return tot === p.line ? 'P' : (tot > p.line) === (p.side === 'over') ? 'W' : 'L';
 }
 function applyNhlLive() {
-  const day = nhlDay(), units = (p, r) => r === 'W' ? (p.units || 1) * nhlWinU(p.price) : r === 'L' ? -(p.units || 1) : 0;
+  const day = nhlSlate(), units = (p, r) => r === 'W' ? (p.units || 1) * nhlWinU(p.price) : r === 'L' ? -(p.units || 1) : 0;
   const setR = (p, r) => { if (r && !p.result) { p.result = r; p.units_won = units(p, r); p.live = true; } };
   for (const p of S.nhl.history || []) if (p.game_date === day) setR(p, nhlGrade(p, NLIVE.finals[p.away_abbrev + '@' + p.home_abbrev]));
-  for (const g of nhlToday()) for (const p of g.picks || []) setR(p, nhlGrade(p, NLIVE.finals[g.away.abbr + '@' + g.home.abbr]));
+  for (const g of nhlOn(day)) for (const p of g.picks || []) setR(p, nhlGrade(p, NLIVE.finals[g.away.abbr + '@' + g.home.abbr]));
   for (const p of allPropHist()) {
     if (p.game_date !== day || p.result) continue;
     const key = p.away_abbrev + '@' + p.home_abbrev, m = NLIVE.box[key];
@@ -1889,12 +1918,12 @@ async function refreshNhlLive() {
   try { await fetchNhlLive(); applyNhlLive(); } catch (e) { return; }
   const h = location.hash || '#/', y = window.scrollY;
   if (h === '#/' || h === '' || h.startsWith('#/nhl')) { route(); window.scrollTo(0, y); }
-  const day = nhlDay(), pend = [...(S.nhl.history || []), ...allPropHist()].some(p => p.game_date === day && !p.result) || nhlUnfinished();
+  const day = nhlSlate(), pend = [...(S.nhl.history || []), ...allPropHist()].some(p => p.game_date === day && !p.result) || nhlUnfinished();
   if (!pend && NLIVE.timer) { clearInterval(NLIVE.timer); NLIVE.timer = null; }
 }
 function startNhlLive() {
   if (!S.nhl) return;
-  const day = nhlDay(), pend = [...(S.nhl.history || []), ...allPropHist()].some(p => p.game_date === day && !p.result) || nhlUnfinished();
+  const day = nhlSlate(), pend = [...(S.nhl.history || []), ...allPropHist()].some(p => p.game_date === day && !p.result) || nhlUnfinished();
   if (!pend) return;
   refreshNhlLive();
   NLIVE.timer = setInterval(() => { if (!document.hidden) refreshNhlLive(); }, LIVE_EVERY_MS);
