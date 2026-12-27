@@ -63,6 +63,7 @@
   .gsw button{min-height:38px;padding:0 12px;border:0;border-radius:7px;background:none;color:#F2F4F5;font:600 13px 'DM Sans',system-ui,sans-serif;cursor:pointer;display:flex;align-items:center;gap:7px;white-space:nowrap}
   .gsw button[aria-pressed=true]{background:#F2F4F5;color:#0A0C10}
   .gsw button:focus-visible{outline:2px solid #6FD6E8;outline-offset:1px}
+  @media (max-width:520px){.gsw button{padding:0 9px;gap:5px}.gsw i{width:16px!important}}
   .gsw i{display:inline-flex;width:24px;height:12px;border-radius:3px;overflow:hidden}.gsw i s{flex:1}
   </style>
 </head>
@@ -106,6 +107,9 @@
     const STY = ['Dither', 'Grain', 'Halftone', 'Clean'];
     // d / l = dark and light mode. ramp = background colours in order; the rest feed the site's own colour settings
     const PAL = {
+      Glacier: {   // icy glow on near-black; beam = its own background shape (a light beam with a side flare)
+        d: { beam: 1, ramp: ['#051018', '#0C3D52', '#1D8EA8', '#6CE0F0', '#E8FCFF'], bg: '#051018', panel: '#0A1C27', panel2: '#0F2733', line: '#17394A', line2: '#245468', text: '#E8F7FA', muted: '#9DBFCB', dim: '#7FA4B1', head: '#E8FCFF', acc: '#6CE0F0', on: '#051018', mark: '#1D8EA8', dog: '#2F5161' },
+        l: { beam: 1, ramp: ['#E8FCFF', '#B4F0F8', '#6CE0F0', '#1D8EA8', '#0C3D52'], bg: '#E8FCFF', panel: '#FFFFFF', panel2: '#F1FBFD', line: '#C8E6EC', line2: '#9FCFD9', text: '#06202B', muted: '#40616D', dim: '#56747F', head: '#051018', acc: '#0E6A82', on: '#FFFFFF', mark: '#1D8EA8', dog: '#BBDCE3' } },
       Rink: {   // ice, blue line, red line
         d: { ramp: ['#06141B', '#0B5C80', '#6FD6E8', '#F1FAF8', '#DE3047', '#06141B'], bg: '#06141B', panel: '#0C1F28', panel2: '#132B36', line: '#214150', line2: '#33596A', text: '#E9F4F5', muted: '#A3BDC6', dim: '#84A1AC', head: '#F4FBFB', acc: '#6FD6E8', on: '#06141B', mark: '#DE3047', dog: '#3A5C6A' },
         l: { ramp: ['#E6F4F6', '#6FD6E8', '#0B5C80', '#FFFFFF', '#DE3047', '#E6F4F6'], bg: '#E6F4F6', panel: '#FFFFFF', panel2: '#F0F7F8', line: '#CFE1E5', line2: '#AFCAD1', text: '#0A1D26', muted: '#48636E', dim: '#5F7883', head: '#06141B', acc: '#0B5C80', on: '#FFFFFF', mark: '#DE3047', dog: '#BDD3D9' } },
@@ -202,6 +206,16 @@
       const key = [look, w, h, top].join(); if (key === drawn) return; drawn = key;
       const amp = Math.min(150, h * .16), T = Math.max(420, (h - top) * .98), C = PAL[pal][H.dataset.mode === 'dark' ? 'd' : 'l'].ramp.map(hex), n = C.length - 1;
       cv.classList.toggle('px', sty === 'Dither');
+      if (now().beam) {
+        const core = Math.max(26, Math.min(64, w * .06)), halo = Math.max(130, Math.min(420, w * .3)), H0 = h - top, fy = top + H0 * .56;
+        paint(cv, w, h, C, (x, y) => {
+          if (y <= top) return 0;
+          const t = (y - top) / H0, cx = w * (.5 + .24 * Math.sin(Math.PI * Math.min(1, t * .98) * .95)), d = Math.abs(x - cx), flare = Math.exp(-(((y - fy) / (H0 * .16)) ** 2));
+          const c = core * (.35 + .9 * Math.min(1, t * 1.8)), on = Math.min(1, t / .3), fade = on * on * (3 - 2 * on);
+          return n * fade * Math.min(1, .5 * Math.exp(-((d / (c * .75)) ** 2)) + .42 * Math.exp(-((d / (c * 2.1)) ** 2)) + .24 * Math.exp(-((d / halo) ** 2)) + flare * .34 * Math.exp(-d / (w * .55)));
+        }, 5, .5);
+        return;
+      }
       paint(cv, w, h, C, (x, y) => (y - top - amp * (.5 + .5 * Math.cos(Math.PI * 1.2 * x / w + .15)) + amp * .12 * Math.sin(5 * x / w + y / 190) - amp * .12) / T * n, 5, .8);
     }
     let tm = 0; addEventListener('resize', () => { clearTimeout(tm); tm = setTimeout(place, 150); });
