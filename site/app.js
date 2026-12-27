@@ -1865,12 +1865,15 @@ async function fetchNhlLive() {
   const sb = await fetch(`https://site.api.espn.com/apis/site/v2/sports/hockey/nhl/scoreboard?dates=${day.replace(/-/g, '')}`, { cache: 'no-store' }).then(r => r.json());
   const P = allPropHist();
   const want = new Set(P.filter(p => p.game_date === day && !p.result).map(p => p.away_abbrev + '@' + p.home_abbrev));
+  const finals = {};   // rebuilt every refresh, so a game ESPN flagged final too early goes back to pending
   for (const ev of sb.events || []) {
-    if (!(ev.status && ev.status.type && ev.status.type.completed)) continue;
+    const st = (ev.status || {}).type || {};
+    if (!(st.state === 'post' && st.completed === true && ev.status.period >= 3)) continue;
     const t = {};
     for (const x of ev.competitions[0].competitors) t[x.homeAway] = { ab: NHL_ESPN_ABBR[x.team.abbreviation] || x.team.abbreviation, score: +x.score };
-    const key = t.away.ab + '@' + t.home.ab, det = ev.status.type.shortDetail || '';
-    NLIVE.finals[key] = { home: t.home.score, away: t.away.score, reg: !/OT|SO/.test(det) };
+    if (t.home.score === t.away.score) continue;   // a hockey game can't end tied
+    const key = t.away.ab + '@' + t.home.ab, det = st.shortDetail || '';
+    finals[key] = { home: t.home.score, away: t.away.score, reg: !/OT|SO/.test(det) };
     if (want.has(key) && !NLIVE.box[key]) {
       const s = await fetch(`https://site.api.espn.com/apis/site/v2/sports/hockey/nhl/summary?event=${ev.id}`, { cache: 'no-store' }).then(r => r.json()).catch(() => null);
       if (s && s.boxscore) {
@@ -1885,6 +1888,8 @@ async function fetchNhlLive() {
       }
     }
   }
+  for (const k of Object.keys(NLIVE.box)) if (!finals[k]) delete NLIVE.box[k];
+  NLIVE.finals = finals;
   NLIVE.at = new Date();
 }
 const nhlWinU = price => price > 0 ? price / 100 : 100 / -price;
@@ -1901,6 +1906,8 @@ function nhlGrade(p, f) {
 function applyNhlLive() {
   const day = nhlSlate(), units = (p, r) => r === 'W' ? (p.units || 1) * nhlWinU(p.price) : r === 'L' ? -(p.units || 1) : 0;
   const setR = (p, r) => { if (r && !p.result) { p.result = r; p.units_won = units(p, r); p.live = true; } };
+  for (const p of [...(S.nhl.history || []), ...S.nhl.games.flatMap(g => g.picks || []), ...allPropHist()])   // regrade: only results graded here, never saved ones
+    if (p.live) { p.result = p.units_won = p.stat = null; p.live = false; }
   for (const p of S.nhl.history || []) if (p.game_date === day) setR(p, nhlGrade(p, NLIVE.finals[p.away_abbrev + '@' + p.home_abbrev]));
   for (const g of nhlOn(day)) for (const p of g.picks || []) setR(p, nhlGrade(p, NLIVE.finals[g.away.abbr + '@' + g.home.abbr]));
   for (const p of allPropHist()) {
