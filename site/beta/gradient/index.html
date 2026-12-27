@@ -18,22 +18,37 @@
   <link rel="stylesheet" href="../../workspace.css?v=2">
   <link rel="icon" href="../../hoop-penguin-icon.png" type="image/png">
   <style>
-  /* Gradient preview (Dec 27 2026): the live site exactly, with a textured gradient behind each page title */
-  .page-head{position:relative;overflow:hidden;border-radius:8px;margin:16px 0 18px!important;padding:20px 20px var(--gz,84px)!important;background:#FFF0DC}
-  html[data-mode=dark] .page-head{background:#07080F}
-  .page-head>*{position:relative;z-index:1}
-  .page-head>canvas{position:absolute;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}
-  .page-head h1{color:#07080F!important}
-  .page-head h1 em{color:#C62B1F!important}
-  .page-head .sub{color:#4B4550!important}
-  html[data-mode=dark] .page-head h1{color:#FFF0DC!important}
-  html[data-mode=dark] .page-head h1 em{color:#FF8F2B!important}
-  html[data-mode=dark] .page-head .sub{color:#B8B5BC!important}
-  .gsw{position:fixed;z-index:70;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom));display:flex;gap:2px;padding:4px;border-radius:10px;background:#07080F;box-shadow:0 0 0 1px #ffffff2e,0 6px 20px #0005}
-  .gsw button{min-height:40px;padding:0 13px;border:0;border-radius:7px;background:none;color:#FFF0DC;font:600 13.5px 'DM Sans',system-ui,sans-serif;cursor:pointer}
-  .gsw button[aria-pressed=true]{background:#FFF0DC;color:#07080F}
-  .gsw button:focus-visible{outline:2px solid #FF8F2B;outline-offset:1px}
-  .footer{padding-bottom:80px!important}
+  /* Whole-page gradient preview v2 (Dec 27 2026): textured background, card edges, menus and accents share one colour set.
+     Colours are set by the script at the bottom of the page. */
+  html[data-mode] body{background:transparent!important}
+  html[data-mode]{background:var(--bg)!important}
+  #gbg{position:fixed;left:0;top:0;width:100vw;height:100vh;height:100lvh;z-index:-1;pointer-events:none}
+  #gbg.px{image-rendering:pixelated}
+  html[data-mode] .page-head{margin:18px 0 0!important;padding:8px 0 72px!important}
+  html[data-mode] .page-head h1{font-size:clamp(34px,8.4vw,54px)!important;line-height:1.02!important;letter-spacing:-.035em!important;font-weight:700!important;color:var(--navy)!important;text-wrap:balance}
+  html[data-mode] .page-head h1 em{color:var(--lava)!important}
+  html[data-mode] .page-head .sub{color:var(--muted)!important;font-size:14.5px!important;margin-top:10px!important}
+  html[data-mode] :is(.card,.panel,.recbar.sb,.today-rec,.fcard,.stat,.swipe.mini,.pstack):not(#_):not(.card .card,.panel .panel,.pstack *){
+    border-top:12px solid transparent!important;background:var(--edge) 0 0/auto 12px repeat-x border-box,var(--panel) border-box!important}
+  html[data-mode] :is(.empty,.loading,.footer){background:var(--panel)!important;border:1px solid var(--line)!important;border-radius:6px!important;color:var(--muted)!important;padding:14px 16px!important}
+  html[data-mode] :is(.pgh,.nhl-note,.pr-intro){background:var(--panel)!important;border:1px solid var(--line)!important;border-radius:6px!important;padding:10px 14px!important}
+  html[data-mode] :is(.gotn .lbl,.pgroup .ptime){display:table!important;background:var(--panel)!important;border-radius:4px!important;padding:3px 9px!important}
+  html[data-mode] .pgbar .n{background:var(--blue-bg)!important;color:var(--blue)!important}
+  html[data-mode] .fsb-k{background:var(--blue-bg)!important;color:var(--blue)!important}
+  html[data-mode=dark] .n3-u{color:#0B1620!important}
+  html[data-mode] .footer{margin-top:28px!important;margin-bottom:150px!important}
+  html[data-mode] main.container{padding-bottom:130px}
+  html[data-mode] .n2-st.pick,html[data-mode] .tp5,html[data-mode] .pp-lock,html[data-mode] .ph2 .car,html[data-mode] .psec.compact button.ph2 .car{color:var(--on-acc)!important}
+  html[data-mode] .brand::before{background-color:var(--mark)!important}
+  html[data-mode] .gc-bar .fav{background:var(--blue)!important}
+  @media (min-width:1000px){html[data-mode] .topbar{bottom:auto!important;max-height:100vh;border-bottom:1px solid var(--line)!important;border-radius:0 0 8px 0}
+    html[data-mode] .footer{margin-left:264px!important}}
+  .gsw{position:fixed;z-index:70;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:2px;padding:4px;border-radius:10px;background:#0A0C10;box-shadow:0 0 0 1px #ffffff2e,0 6px 20px #0006}
+  .gsw div{display:flex;gap:2px;justify-content:center}.gsw.min div{display:none}
+  .gsw button{min-height:38px;padding:0 12px;border:0;border-radius:7px;background:none;color:#F2F4F5;font:600 13px 'DM Sans',system-ui,sans-serif;cursor:pointer;display:flex;align-items:center;gap:7px;white-space:nowrap}
+  .gsw button[aria-pressed=true]{background:#F2F4F5;color:#0A0C10}
+  .gsw button:focus-visible{outline:2px solid #6FD6E8;outline-offset:1px}
+  .gsw i{display:inline-flex;width:24px;height:12px;border-radius:3px;overflow:hidden}.gsw i s{flex:1}
   </style>
 </head>
 <body>
@@ -69,62 +84,90 @@
     draw();
   }
   </script>
-  <div class="gsw" id="gsw" role="group" aria-label="Gradient style"></div>
+  <div class="gsw" id="gsw" role="group" aria-label="Preview look"></div>
   <script>
-  { // one canvas, redrawn only when the style, colour mode or size changes; moved into each new page title
-    const STY = ['Dither', 'Grain', 'Halftone', 'Clean'], K = 'bp-grad', H = document.documentElement, app = document.getElementById('app'), bar = document.getElementById('gsw');
+  {
+    const H = document.documentElement, app = document.getElementById('app'), bar = document.getElementById('gsw');
+    const STY = ['Dither', 'Grain', 'Halftone', 'Clean'];
+    // d / l = dark and light mode. ramp = background colours in order; the rest feed the site's own colour settings
+    const PAL = {
+      Rink: {   // ice, blue line, red line
+        d: { ramp: ['#06141B', '#0B5C80', '#6FD6E8', '#F1FAF8', '#DE3047', '#06141B'], bg: '#06141B', panel: '#0C1F28', panel2: '#132B36', line: '#214150', line2: '#33596A', text: '#E9F4F5', muted: '#A3BDC6', dim: '#84A1AC', head: '#F4FBFB', acc: '#6FD6E8', on: '#06141B', mark: '#DE3047', dog: '#3A5C6A' },
+        l: { ramp: ['#E6F4F6', '#6FD6E8', '#0B5C80', '#FFFFFF', '#DE3047', '#E6F4F6'], bg: '#E6F4F6', panel: '#FFFFFF', panel2: '#F0F7F8', line: '#CFE1E5', line2: '#AFCAD1', text: '#0A1D26', muted: '#48636E', dim: '#5F7883', head: '#06141B', acc: '#0B5C80', on: '#FFFFFF', mark: '#DE3047', dog: '#BDD3D9' } },
+      Turf: {   // grass, chalk, bubblegum
+        d: { ramp: ['#0A1710', '#0F7748', '#BFE552', '#F7F8DC', '#FF93BC', '#0A1710'], bg: '#0A1710', panel: '#11231A', panel2: '#193024', line: '#2A4737', line2: '#3E624F', text: '#EEF5E9', muted: '#AABFAE', dim: '#8CA592', head: '#F8FBEF', acc: '#BFE552', on: '#0A1710', mark: '#0F7748', dog: '#46604F' },
+        l: { ramp: ['#F1F6DC', '#BFE552', '#0F7748', '#FF93BC', '#FFFFFF', '#F1F6DC'], bg: '#F1F6DC', panel: '#FFFFFF', panel2: '#F6F9EB', line: '#D9E2C3', line2: '#BBC9A0', text: '#10200F', muted: '#506048', dim: '#64745B', head: '#0A1710', acc: '#0B6B40', on: '#FFFFFF', mark: '#0F7748', dog: '#CAD5B4' } },
+      Dusk: {   // plum sky, hot pink, peach, sea green
+        d: { ramp: ['#180C1E', '#6B22A6', '#F0447F', '#FFC6A3', '#2FB8AE', '#180C1E'], bg: '#180C1E', panel: '#25142D', panel2: '#321D3C', line: '#4A2F56', line2: '#66476F', text: '#F8EDF3', muted: '#C6ACC6', dim: '#AA8FAC', head: '#FFF4F1', acc: '#FF9CB4', on: '#180C1E', mark: '#6B22A6', dog: '#66506E' },
+        l: { ramp: ['#FCEBE5', '#FFB48C', '#F0447F', '#6B22A6', '#2FB8AE', '#FCEBE5'], bg: '#FCEBE5', panel: '#FFFFFF', panel2: '#FDF4F1', line: '#EED7D2', line2: '#D9B9B7', text: '#25122C', muted: '#6E5468', dim: '#806679', head: '#180C1E', acc: '#7A25A8', on: '#FFFFFF', mark: '#6B22A6', dog: '#DEC7CB' } } };
+    const get = (k, list, q) => { const u = new URLSearchParams(location.search).get(q); let v = list.find(s => s.toLowerCase() === u); try { v = v || localStorage.getItem(k); } catch (e) {} return list.includes(v) ? v : list[0]; };
+    const put = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+    let sty = get('bp-grad', STY, 'g'), pal = get('bp-pal', Object.keys(PAL), 'c'), drawn = '', min = false;
+    const cv = document.createElement('canvas'); cv.id = 'gbg'; cv.setAttribute('aria-hidden', 'true'); document.body.prepend(cv);
     const hex = s => [1, 3, 5].map(i => parseInt(s.slice(i, i + 2), 16));
-    const DARK = ['#07080F', '#1F4BFF', '#FFF0DC', '#FF8F2B', '#E8382C', '#07080F'].map(hex), LIGHT = ['#FFF0DC', '#1F4BFF', '#07080F', '#E8382C', '#FF8F2B', '#FFF0DC'].map(hex);
     const B = [0,32,8,40,2,34,10,42,48,16,56,24,50,18,58,26,12,44,4,36,14,46,6,38,60,28,52,20,62,30,54,22,3,35,11,43,1,33,9,41,51,19,59,27,49,17,57,25,15,47,7,39,13,45,5,37,63,31,55,23,61,29,53,21];
-    const cv = document.createElement('canvas'); cv.setAttribute('aria-hidden', 'true');
-    let sty = STY.find(s => s.toLowerCase() === new URLSearchParams(location.search).get('g')), drawn = '';
-    try { sty = sty || localStorage.getItem(K); } catch (e) {}
-    if (!STY.includes(sty)) sty = STY[0];
-    function draw(w, h, z) {
-      const q = Math.min(2, window.devicePixelRatio || 1), W = Math.round(w * q), Y = Math.round(h * q), C = H.dataset.mode === 'dark' ? DARK : LIGHT, n = C.length - 1;
-      cv.width = W; cv.height = Y;
-      const g = cv.getContext('2d'), im = g.createImageData(W, Y), px = im.data, T = z * .8;
-      // the ribbon stays inside the bottom z pixels, so it never runs behind the title: 0 = its top edge, n = its bottom edge
-      const pos = (x, y) => { const d = (y - (h - z + 8 + z * .5 * (.5 + .5 * Math.cos(Math.PI * 1.15 * x / w)))) / T; return Math.max(0, Math.min(n - 1e-6, d * n)); };
+    // one painter for the page and the card edges. at(x, y) = place on the colour ramp, 0 to number of steps
+    function paint(c, w, h, C, at, cell, noise) {
+      const q = sty === 'Halftone' ? Math.min(1.5, window.devicePixelRatio || 1) : sty === 'Clean' ? .5 : 1, W = c.width = Math.ceil(w * q), Y = c.height = Math.ceil(h * q), n = C.length - 1;
+      const g = c.getContext('2d'), im = g.createImageData(W, Y), px = im.data, r2 = Math.SQRT1_2, clamp = p => p < 0 ? 0 : p > n - 1e-6 ? n - 1e-6 : p;
       let seed = 7; const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
-      const cell = 4, hc = 6.5, r2 = Math.SQRT1_2;
       for (let j = 0, o = 0; j < Y; j++) for (let i = 0; i < W; i++, o += 4) {
         const x = i / q, y = j / q; let a, b, f;
-        if (sty === 'Dither') {          // ordered dots on a square grid
-          const cx = Math.floor(x / cell), cy = Math.floor(y / cell), p = pos((cx + .5) * cell, (cy + .5) * cell), k = p | 0, t = p - k, lo = t < .5;
-          const on = (lo ? t : 1 - t) > (B[(cy & 7) * 8 + (cx & 7)] + .5) / 64 && x - cx * cell < 3 && y - cy * cell < 3;
-          a = C[lo ? k : k + 1]; b = C[lo ? k + 1 : k]; f = on ? 1 : 0;
-        } else if (sty === 'Halftone') { // round dots on a 45 degree grid, growing toward each colour change
-          const u = (x + y) * r2, v = (x - y) * r2, uc = (Math.floor(u / hc) + .5) * hc, vc = (Math.floor(v / hc) + .5) * hc;
-          const p = pos((uc + vc) * r2, (uc - vc) * r2), k = p | 0, t = p - k, lo = t < .5, rad = hc * .56 * Math.sqrt(2 * (lo ? t : 1 - t));
-          a = C[lo ? k : k + 1]; b = C[lo ? k + 1 : k]; f = rad < .5 ? 0 : Math.max(0, Math.min(1, (rad - Math.hypot(u - uc, v - vc)) * q + .5));
+        if (sty === 'Dither') {
+          const cx = Math.floor(x / cell), cy = Math.floor(y / cell), p = clamp(at((cx + .5) * cell, (cy + .5) * cell)), k = p | 0, t = p - k, lo = t < .5;
+          f = (lo ? t : 1 - t) > (B[(cy & 7) * 8 + (cx & 7)] + .5) / 64 && x - cx * cell < cell - 1 && y - cy * cell < cell - 1 ? 1 : 0;
+          a = C[lo ? k : k + 1]; b = C[lo ? k + 1 : k];
+        } else if (sty === 'Halftone') {
+          const s = cell * 1.5 * Math.SQRT2, u = (x + y) * r2, v = (x - y) * r2, uc = (Math.floor(u / s) + .5) * s, vc = (Math.floor(v / s) + .5) * s;
+          const p = clamp(at((uc + vc) * r2, (uc - vc) * r2)), k = p | 0, t = p - k, lo = t < .5, rad = s * .56 * Math.sqrt(2 * (lo ? t : 1 - t));
+          a = C[lo ? k : k + 1]; b = C[lo ? k + 1 : k]; f = rad < .6 ? 0 : Math.max(0, Math.min(1, (rad - Math.hypot(u - uc, v - vc)) * q + .5));
         } else {
-          let p = pos(x, y); if (sty === 'Grain' && p > 0) p = Math.max(0, Math.min(n - 1e-6, p + (rnd() + rnd() - 1) * .8));
+          let p = clamp(at(x, y)); if (sty === 'Grain' && p > 0) p = clamp(p + (rnd() + rnd() - 1) * noise);
           const k = p | 0, t = p - k; a = C[k]; b = C[k + 1]; f = t * t * (3 - 2 * t);
         }
         px[o] = a[0] + (b[0] - a[0]) * f; px[o + 1] = a[1] + (b[1] - a[1]) * f; px[o + 2] = a[2] + (b[2] - a[2]) * f; px[o + 3] = 255;
       }
       g.putImageData(im, 0, 0);
     }
-    const ro = new ResizeObserver(() => place());
-    let head = null;
-    function place() {
-      const el = app.querySelector('.page-head'); if (!el) return;
-      const home = /^#?\/?$/.test(location.hash), z = home ? 140 : 84;
-      el.style.setProperty('--gz', z + 'px');
-      if (cv.parentNode !== el) el.prepend(cv);
-      if (head !== el) { if (head) ro.unobserve(head); head = el; ro.observe(el); }
-      const w = el.clientWidth, h = el.clientHeight, key = [sty, H.dataset.mode, w, h, z].join();
-      if (w && h && key !== drawn) { drawn = key; draw(w, h, z); }
+    function colours() {
+      const c = PAL[pal][H.dataset.mode === 'dark' ? 'd' : 'l'], soft = p => `color-mix(in srgb,${c.acc} ${p}%,${c.panel})`;
+      const V = { bg: c.bg, panel: c.panel, 'panel-2': c.panel2, deep: c.panel2, 'deep-2': c.panel, hover: c.panel2, line: c.line, 'line-2': c.line2, text: c.text, muted: c.muted, dim: c.dim, navy: c.head,
+        blue: c.acc, 'blue-bg': soft(14), violet: c.acc, 'violet-bg': soft(10), 'violet-line': c.acc, lava: c.acc, spark: c.acc, 'on-acc': c.on, 'on-blue': c.on, topbar: c.panel, side: c.panel, dog: c.dog, mark: c.mark,
+        'pick-bg': soft(9), 'pick-line': soft(45), 'pick-tx': c.acc, 'pick-tag': soft(16) };
+      for (const k in V) H.style.setProperty('--' + k, V[k]);
+      document.querySelector('meta[name=theme-color]').content = c.panel;
+      const e = document.createElement('canvas');   // 48px wide tile that repeats along the top of each card
+      paint(e, 48, 12, [c.ramp[1], c.ramp[2], c.panel].map(hex), (x, y) => y / 12 * 2.1, sty === 'Dither' ? 3 : 2, .5);
+      H.style.setProperty('--edge', `url(${e.toDataURL()})`);
     }
-    const buttons = () => { bar.innerHTML = STY.map(s => `<button type="button" aria-pressed="${s === sty}">${s}</button>`).join('');
-      [...bar.children].forEach((b, i) => b.onclick = () => { sty = STY[i]; try { localStorage.setItem(K, sty); } catch (e) {} buttons(); bar.children[i].focus(); place(); }); };
+    let last = '';
+    function place() {
+      const look = [sty, pal, H.dataset.mode].join(); if (look !== last) { last = look; colours(); }
+      const el = app.querySelector('.page-head'), w = innerWidth, h = Math.max(innerHeight, cv.offsetHeight);
+      // colour starts just under the title, so the title always sits on the plain part, also while scrolling
+      const end = el ? Math.max(...[...el.children].map(x => x.getBoundingClientRect().bottom)) + scrollY : 200, top = Math.ceil((end + 8) / 16) * 16;
+      const key = [look, w, h, top].join(); if (key === drawn) return; drawn = key;
+      const amp = Math.min(150, h * .16), T = Math.max(420, (h - top) * .98), C = PAL[pal][H.dataset.mode === 'dark' ? 'd' : 'l'].ramp.map(hex), n = C.length - 1;
+      cv.classList.toggle('px', sty === 'Dither');
+      paint(cv, w, h, C, (x, y) => (y - top - amp * (.5 + .5 * Math.cos(Math.PI * 1.2 * x / w + .15)) + amp * .12 * Math.sin(5 * x / w + y / 190) - amp * .12) / T * n, 5, .8);
+    }
+    let tm = 0; addEventListener('resize', () => { clearTimeout(tm); tm = setTimeout(place, 150); });
+    function buttons() {
+      const m = H.dataset.mode === 'dark' ? 'd' : 'l';
+      bar.className = 'gsw' + (min ? ' min' : '');
+      bar.innerHTML = `<div>${Object.keys(PAL).map(p => `<button type="button" data-p="${p}" aria-pressed="${p === pal}"><i>${PAL[p][m].ramp.slice(1, 5).map(x => `<s style="background:${x}"></s>`).join('')}</i>${p}</button>`).join('')}</div>
+        <div>${STY.map(s => `<button type="button" data-s="${s}" aria-pressed="${s === sty}">${s}</button>`).join('')}</div>
+        <button type="button" data-min style="justify-content:center;min-height:30px">${min ? 'Change look' : 'Hide'}</button>`;
+    }
+    bar.onclick = e => { const b = e.target.closest('button'); if (!b) return; let k;
+      if (b.dataset.p) { put('bp-pal', pal = b.dataset.p); k = `[data-p="${pal}"]`; } else if (b.dataset.s) { put('bp-grad', sty = b.dataset.s); k = `[data-s="${sty}"]`; } else { min = !min; k = '[data-min]'; }
+      buttons(); bar.querySelector(k).focus({ preventScroll: true }); place(); };
     new MutationObserver(place).observe(app, { childList: true });
-    new MutationObserver(place).observe(H, { attributes: true, attributeFilter: ['data-mode'] });
+    new MutationObserver(() => { place(); buttons(); }).observe(H, { attributes: true, attributeFilter: ['data-mode'] });
     const logo = document.querySelector('.brand-logo');   // app.js swaps the mascot by sport with a path relative to the live page
     const fix = () => { const v = logo.getAttribute('src'); if (v && !v.startsWith('../../')) logo.setAttribute('src', '../../' + v); };
     new MutationObserver(fix).observe(logo, { attributes: true, attributeFilter: ['src'] });
-    buttons(); place();
+    buttons(); place(); if (document.fonts) document.fonts.ready.then(place);
   }
   </script>
 </body>
