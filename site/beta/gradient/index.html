@@ -18,7 +18,7 @@
   <link rel="stylesheet" href="../../workspace.css?v=2">
   <link rel="icon" href="../../hoop-penguin-icon.png" type="image/png">
   <style>
-  /* Whole-page gradient preview v2 (Dec 27 2026): textured background, card edges, menus and accents share one colour set.
+  /* Whole-page gradient preview v3 (+ team colours) (Dec 27 2026): textured background, card edges, menus and accents share one colour set.
      Colours are set by the script at the bottom of the page. */
   html[data-mode] body{background:transparent!important}
   html[data-mode]{background:var(--bg)!important}
@@ -32,7 +32,7 @@
     border-top:12px solid transparent!important;background:var(--edge) 0 0/auto 12px repeat-x border-box,var(--panel) border-box!important}
   html[data-mode] :is(.empty,.loading,.footer){background:var(--panel)!important;border:1px solid var(--line)!important;border-radius:6px!important;color:var(--muted)!important;padding:14px 16px!important}
   html[data-mode] :is(.pgh,.nhl-note,.pr-intro){background:var(--panel)!important;border:1px solid var(--line)!important;border-radius:6px!important;padding:10px 14px!important}
-  html[data-mode] :is(.gotn .lbl,.pgroup .ptime){display:table!important;background:var(--panel)!important;border-radius:4px!important;padding:3px 9px!important}
+  html[data-mode] :is(.gotn .lbl,.pgroup .ptime,a.back){display:table!important;background:var(--panel)!important;border-radius:4px!important;padding:3px 9px!important}
   html[data-mode] .pgbar .n{background:var(--blue-bg)!important;color:var(--blue)!important}
   html[data-mode] .fsb-k{background:var(--blue-bg)!important;color:var(--blue)!important}
   html[data-mode=dark] .n3-u{color:#0B1620!important}
@@ -43,6 +43,21 @@
   html[data-mode] .gc-bar .fav{background:var(--blue)!important}
   @media (min-width:1000px){html[data-mode] .topbar{bottom:auto!important;max-height:100vh;border-bottom:1px solid var(--line)!important;border-radius:0 0 8px 0}
     html[data-mode] .footer{margin-left:264px!important}}
+  /* team names, scores and titles: letters filled with the texture, in the team's own colours */
+  html[data-mode] .tg{background:var(--tx) 0 0 repeat!important;-webkit-background-clip:text!important;background-clip:text!important;-webkit-text-fill-color:transparent!important;text-shadow:none!important;font-weight:800!important}
+  html[data-mode] .tg>*{-webkit-text-fill-color:currentColor}
+  html[data-mode].px .tg,html[data-mode].px .tb,html[data-mode].px .ts{image-rendering:pixelated}
+  html[data-mode].px :is(.tb,.ts) img{image-rendering:auto}
+  html[data-mode] .gc-team .tname{font-size:18.5px!important;letter-spacing:-.015em!important}
+  html[data-mode] .n2-team b,html[data-mode] .fcard .tm b{font-size:30px!important;letter-spacing:-.03em!important;line-height:1.1!important}
+  html[data-mode] .fcard .tm b{font-size:clamp(19px,5.4vw,28px)!important}
+  html[data-mode] .n2-hero{background:none!important;padding-top:0!important;align-items:start!important}
+  html[data-mode] .n2-hero>:not(.n2-team){align-self:center}
+  html[data-mode] .mrow .mp{white-space:normal!important;overflow:visible!important}   /* prop picks were cut off before the line */
+  /* colour block behind the logo: .tb fades down (big cards), .ts fades sideways (rows) */
+  html[data-mode] .tb{background:var(--tl) 0 0 repeat-x!important;padding-top:14px!important;border-radius:6px}
+  html[data-mode] .ts{background:var(--tl) 0 0 repeat-y!important;border-radius:6px}
+  html[data-mode] .gc-team.ts{padding-left:5px!important;margin-top:3px}
   .gsw{position:fixed;z-index:70;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:2px;padding:4px;border-radius:10px;background:#0A0C10;box-shadow:0 0 0 1px #ffffff2e,0 6px 20px #0006}
   .gsw div{display:flex;gap:2px;justify-content:center}.gsw.min div{display:none}
   .gsw button{min-height:38px;padding:0 12px;border:0;border-radius:7px;background:none;color:#F2F4F5;font:600 13px 'DM Sans',system-ui,sans-serif;cursor:pointer;display:flex;align-items:center;gap:7px;white-space:nowrap}
@@ -140,9 +155,47 @@
       paint(e, 48, 12, [c.ramp[1], c.ramp[2], c.panel].map(hex), (x, y) => y / 12 * 2.1, sty === 'Dither' ? 3 : 2, .5);
       H.style.setProperty('--edge', `url(${e.toDataURL()})`);
     }
+    /* ---- team colours ---- */
+    let TC = { cbb: {}, nhl: {} }; const tiles = new Map();
+    fetch('../colors.json').then(x => x.json()).then(j => { TC = j; teams(); }).catch(() => {});
+    const lum = c => { const f = c.map(v => (v /= 255) <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); return .2126 * f[0] + .7152 * f[1] + .0722 * f[2]; };
+    const cr = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); }, mix = (a, b, p) => a.map((v, i) => v + (b[i] - v) * p);
+    const now = () => PAL[pal][H.dataset.mode === 'dark' ? 'd' : 'l'];
+    const teamCol = img => {   // from the logo address: ncaa/500/<id>.png or nhl/500/<abbr>.png
+      const m = /teamlogos\/(ncaa|nhl)\/.*\/(\w+)\.png/.exec(img ? img.src : ''); if (!m) return null;
+      if (m[1] === 'nhl') { const k = m[2].toUpperCase(), c = NHL_COLORS[NHL_ESPN_ABBR[k] || k]; return c ? hex(c) : null; }
+      const c = TC.cbb[m[2]]; if (!c) return null;
+      const [a, b] = c.map(x => hex('#' + x)); return Math.max(...a) < 45 && b && Math.max(...b) - Math.min(...b) > 60 ? b : a;   // black teams use their second colour
+    };
+    const readable = (c, need) => { const p = hex(now().panel2), t = hex(now().head); for (let k = 0; k <= 1; k += .05) { const x = mix(c, t, k); if (cr(x, p) >= need) return x; } return t; };
+    const tile = (kind, c, n) => { const key = [kind, c.map(Math.round), n, sty, pal, H.dataset.mode].join('|'); if (tiles.has(key)) return tiles.get(key);
+      const e = document.createElement('canvas'), P = hex(now().panel), z = sty === 'Dither' ? 3 : 2;
+      if (kind === 'text') { const a = hex(now().head), b = readable(c, 4.6); paint(e, 24, n, [a, b, b], (x, y) => (y / n - .3) * 2.2, 2, .5); }   // both ends of the fade are readable on the card
+      else if (kind === 'down') paint(e, 48, n, [c, P, P], (x, y) => (y / n - .12) * 1.25, z, .5);
+      else if (kind === 'side') paint(e, n, 48, [c, P, P], x => (x / n - .1) * 1.25, z, .5);
+      else { const d = readable(c, 3); paint(e, 48, n, [d, mix(d, hex(now().head), .45), d], x => 1 - Math.cos(x / 24 * Math.PI) * 1, 2, .4); }
+      const u = `url(${e.toDataURL()})`; tiles.set(key, u); return u; };
+    const ROW = '.gc-team,.team-row,.n2-team,.tm,.pr-team,.bb,.mrow,.team-hero,tr';
+    function teams() {
+      const jobs = [], acc = hex(now().acc);
+      const name = (el, c) => { if (!c) return; const lh = parseFloat(getComputedStyle(el).lineHeight); jobs.push([el, 'tg', '--tx', 'text', c, Math.round(lh) || 20, 1]); };
+      for (const el of app.querySelectorAll('.tname,.n2-team>b,.tm>b,.pr-team b,.bb .t,.mrow .mp,.team-hero h1')) { const row = el.closest(ROW); name(el, teamCol(row && row.querySelector('img'))); }
+      for (const el of app.querySelectorAll('.pp-gh b')) name(el, teamCol(el.previousElementSibling));
+      for (const el of app.querySelectorAll('.gc-team .gc-score')) name(el, teamCol(el.closest('.gc-team').querySelector('img')));
+      for (const el of app.querySelectorAll('.fsb')) { const im = [...((el.closest('.card') || el).querySelectorAll('.gc-team img,.n2-team img'))].slice(0, 2);
+        [...el.querySelectorAll('.fsb-t')].forEach((t, i) => { const c = teamCol(im[i]); name(t.querySelector('.fsb-n'), c); if (t.classList.contains('w')) name(t.querySelector('b'), c); }); }
+      const em = app.querySelector('.page-head h1 em'); if (em) name(em, acc);
+      for (const el of app.querySelectorAll('.n2-team,.fcard .tm')) { const c = teamCol(el.querySelector('img')); if (c) jobs.push([el, 'tb', '--tl', 'down', c, 66]); }
+      for (const el of app.querySelectorAll('.gc-team')) { const c = teamCol(el.querySelector('img')); if (c) jobs.push([el, 'ts', '--tl', 'side', c, 45]); }
+      for (const el of app.querySelectorAll('.gc-bar')) { const im = [...((el.closest('.card') || el).querySelectorAll('.gc-team img,.n2-team img'))].slice(0, 2), i = [...el.children].findIndex(x => x.classList.contains('fav')), c = i < 0 ? null : teamCol(im[i]);
+        if (c) jobs.push([el.children[i], 'bar', '', 'bar', c, 12]); }
+      for (const [el, cls, v, kind, c, n, lh] of jobs) { const u = tile(kind, c, n);
+        if (cls === 'bar') el.style.setProperty('background', u + ' 0 0 repeat', 'important');
+        else { if (el.style.getPropertyValue(v) !== u) el.style.setProperty(v, u); if (lh) el.style.setProperty('line-height', n + 'px', 'important'); el.classList.add(cls); } }
+    }
     let last = '';
     function place() {
-      const look = [sty, pal, H.dataset.mode].join(); if (look !== last) { last = look; colours(); }
+      const look = [sty, pal, H.dataset.mode].join(); if (look !== last) { last = look; tiles.clear(); H.classList.toggle('px', sty === 'Dither'); colours(); teams(); }
       const el = app.querySelector('.page-head'), w = innerWidth, h = Math.max(innerHeight, cv.offsetHeight);
       // colour starts just under the title, so the title always sits on the plain part, also while scrolling
       const end = el ? Math.max(...[...el.children].map(x => x.getBoundingClientRect().bottom)) + scrollY : 200, top = Math.ceil((end + 8) / 16) * 16;
@@ -162,7 +215,7 @@
     bar.onclick = e => { const b = e.target.closest('button'); if (!b) return; let k;
       if (b.dataset.p) { put('bp-pal', pal = b.dataset.p); k = `[data-p="${pal}"]`; } else if (b.dataset.s) { put('bp-grad', sty = b.dataset.s); k = `[data-s="${sty}"]`; } else { min = !min; k = '[data-min]'; }
       buttons(); bar.querySelector(k).focus({ preventScroll: true }); place(); };
-    new MutationObserver(place).observe(app, { childList: true });
+    new MutationObserver(() => { place(); teams(); }).observe(app, { childList: true, subtree: true });
     new MutationObserver(() => { place(); buttons(); }).observe(H, { attributes: true, attributeFilter: ['data-mode'] });
     const logo = document.querySelector('.brand-logo');   // app.js swaps the mascot by sport with a path relative to the live page
     const fix = () => { const v = logo.getAttribute('src'); if (v && !v.startsWith('../../')) logo.setAttribute('src', '../../' + v); };
