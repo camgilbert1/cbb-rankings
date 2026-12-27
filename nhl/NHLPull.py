@@ -10,8 +10,10 @@ Polite: one request at a time with a pause between requests. Regular season (typ
 """
 
 import gzip
+import html
 import json
 import os
+import re
 import sys
 import time
 from datetime import date, timedelta
@@ -98,6 +100,51 @@ def download(first=FIRST, last=None):
 SHIFTS = 'https://api.nhle.com/stats/rest/en/shiftcharts?cayenneExp=gameId={gid}'
 
 
+# Dec 26 2026: the shift feed is blank for some games (161 of this season's first 600: Oct 22-29, Nov 12-19, Nov 24-30),
+# which left holes in the on-ice and player-impact ratings. The NHL's official shift reports (TH = home, TV = visitor)
+# have the same shifts: 8,926 of 8,934 identical over 12 games that have both. Used only when the feed is blank.
+REPORT = 'https://www.nhl.com/scores/htmlreports/{season}/{side}{num}.HTM'
+_CELL = re.compile(r'<td[^>]*class="([^"]*)"[^>]*>(.*?)</td>', re.S | re.I)
+_CLOCK = re.compile(r'^\d+:\d\d / \d+:\d\d$')
+
+
+def parse_shift_report(page, team_id, numbers):
+    """One team's shift report page -> rows shaped like the shift feed. numbers: sweater number -> player id."""
+    out, pid, row = [], None, []
+    for cls, x in _CELL.findall(page):
+        x = html.unescape(re.sub(r'<[^>]+>', '', x)).replace('\xa0', ' ').strip()
+        if 'playerHeading' in cls:
+            m = re.match(r'(\d+)\s', x)
+            pid, row = (numbers.get(int(m[1])) if m else None), []
+            continue
+        if 'Color' in cls or 'border' in cls:
+            row.append(x)
+        # a shift row ends: period, start (elapsed / game), end (elapsed / game), duration
+        if len(row) >= 5 and _CLOCK.match(row[-3]) and _CLOCK.match(row[-2]) and re.match(r'^\d+:\d\d$', row[-1]) \
+                and (row[-4] == 'OT' or row[-4].isdigit()):
+            if pid:
+                out.append({'playerId': pid, 'teamId': team_id, 'period': 4 if row[-4] == 'OT' else int(row[-4]),
+                            'startTime': row[-3].split(' /')[0], 'endTime': row[-2].split(' /')[0], 'typeCode': 517})
+            row = []
+    return out
+
+
+def shifts_from_reports(gid):
+    """Both teams' shifts for a game from the official shift reports, or [] if either page is missing or looks wrong."""
+    b = _load(os.path.join(RAW, f'{gid}_box.json.gz'))
+    out = []
+    for side, key in (('TH', 'homeTeam'), ('TV', 'awayTeam')):
+        stats = b.get('playerByGameStats', {}).get(key, {})
+        numbers = {p['sweaterNumber']: p['playerId'] for k in ('forwards', 'defense', 'goalies') for p in stats.get(k, [])}
+        r = S.get(REPORT.format(season=b['season'], side=side, num=str(gid)[4:]), timeout=30)
+        time.sleep(PAUSE)
+        rows = parse_shift_report(r.text, b[key]['id'], numbers) if r.status_code == 200 else []
+        if len(rows) < 200:                                   # a full game is ~350 shifts per team
+            return []
+        out += rows
+    return out
+
+
 def download_shifts():
     """Shift charts (every player's shifts) for every cached game -> {game_id}_shifts.json.gz. Resumable."""
     import glob
@@ -105,12 +152,20 @@ def download_shifts():
     todo = [g for g in gids if not os.path.exists(os.path.join(RAW, f'{g}_shifts.json.gz'))]
     print(f'{len(gids)} games, {len(todo)} shift charts to download', flush=True)
     t0 = time.time()
+    n_rep = n_none = 0
     for i, gid in enumerate(todo, 1):
         for k in range(4):
             try:
                 r = S.get(SHIFTS.format(gid=gid), timeout=30)
                 if r.status_code == 200:
-                    _save(os.path.join(RAW, f'{gid}_shifts.json.gz'), r.json().get('data', []))
+                    data = r.json().get('data', [])
+                    if not data:                              # blank feed -> official shift reports (never stops the run)
+                        try:
+                            data = shifts_from_reports(gid)
+                        except Exception as e:
+                            print(f'::warning::shift report failed for {gid}: {type(e).__name__}: {e}')
+                        n_rep, n_none = n_rep + bool(data), n_none + (not data)
+                    _save(os.path.join(RAW, f'{gid}_shifts.json.gz'), data)
                     break
             except requests.RequestException:
                 pass
@@ -118,6 +173,8 @@ def download_shifts():
         time.sleep(PAUSE)
         if i % 200 == 0 or i == len(todo):
             print(f'  {i}/{len(todo)}, ~{(len(todo) - i) / (i / (time.time() - t0)) / 60:.0f} min left', flush=True)
+    if n_rep or n_none:
+        print(f'  blank shift feed: {n_rep} games filled from the official shift reports, {n_none} still missing', flush=True)
 
 
 def _secs(t):
