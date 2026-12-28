@@ -219,6 +219,11 @@ def load_games(first_season=FIRST_TRAIN_SEASON):
         print(f"  Error loading games: {e}")
         return pd.DataFrame()
     df['game_date'] = pd.to_datetime(df['game_date'])
+    # ESPN lists postponed/canceled games as finished 0-0; they were never played (30 D1 rows since 2023-24)
+    unplayed = (df['actual_home_score'] == 0) & (df['actual_away_score'] == 0)
+    if unplayed.any():
+        print(f"  Ignoring {int(unplayed.sum())} postponed/canceled games saved as 0-0")
+        df = df[~unplayed].reset_index(drop=True)
     for season, cnt in df.groupby('season').size().items():
         print(f"  Season {season}: {cnt} games")
     df = day_of_current_season(df)
