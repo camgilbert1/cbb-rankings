@@ -34,7 +34,17 @@ MONTHS = {m: i for i, m in enumerate(['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 
 # Kalshi names that don't reduce to an ESPN/KenPom name on their own
 ALIASES = {'university at albany': 'albany', 'umass': 'massachusetts', 'southern university': 'southern',
            'fdu': 'fairleigh dickinson', 'st francis pa': 'st francis', 'north carolina st': 'nc st',
-           'uconn': 'connecticut', 'ole miss': 'mississippi'}
+           'uconn': 'connecticut', 'ole miss': 'mississippi',
+           # SportsGameOdds spellings (SGOLines.py uses this same map)
+           'albany great danes': 'albany', 'arkansas little rock': 'little rock',
+           'central connecticut st': 'central connecticut', 'grand canyon antelopes': 'grand canyon',
+           'wisconsin green bay phoenix': 'green bay', 'wisconsin milwaukee': 'milwaukee',
+           'houston baptist': 'houston christian', 'iupui': 'iu indy', 'new orleans': 'lsu new orleans',
+           'louisiana lafayette': 'louisiana ragin cajuns', 'louisiana monroe warhawks': 'louisiana monroe',
+           'mcneese st': 'mcneese', 'middle tennessee st': 'middle tennessee', 'nicholls st': 'nicholls',
+           'southern univ': 'southern jaguars', 'southern mississippi': 'southern miss',
+           'texas arlington': 'ut arlington', 'utrgv': 'ut rio grande valley',
+           'citadel': 'the citadel', 'umkc': 'kansas city'}
 
 
 def markets(series):
