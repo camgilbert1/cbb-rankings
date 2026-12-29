@@ -8,7 +8,8 @@ Spread is stored as the expected HOME 1H margin (DraftKings home -4.5 -> 4.5).
 Budget (free Amateur tier: 2,500 events per month, charged per event returned, not per market):
   * games that already have both 1H lines (Kalshi or SGO) are never requested again;
   * after the first run of a day, only the SGO events still missing a line are requested (by eventID);
-  * no request when this month's usage is above MONTHLY_STOP.
+  * no request when this month's usage is above MONTHLY_STOP, or when the pull could pass MONTHLY_LIMIT;
+  * never call /teams or other bulk endpoints: they bill one event per item returned.
 Games that had already tipped when captured are flagged after_tip (in-game lines): shown, not graded.
 
     python SGOLines.py          (needs SGO_API_KEY)
@@ -35,7 +36,7 @@ TABLE = 'workspace.default.sgo_1h_lines'
 KALSHI_TABLE = 'workspace.default.kalshi_1h_lines'
 SPREAD_ID, TOTAL_ID = 'points-home-1h-sp-home', 'points-all-1h-ou-over'
 BOOK = 'draftkings'
-MONTHLY_LIMIT, MONTHLY_STOP = 2500, 2300
+MONTHLY_LIMIT, MONTHLY_STOP = 2500, 2450
 ET = pytz.timezone('America/New_York')
 
 
@@ -48,10 +49,11 @@ def month_usage():
     return int(d['rateLimits']['per-month'].get('current-entities') or 0)
 
 
-def fetch(params):
+def fetch(params, room):
+    """room = most events this pull may return (each one is billed)."""
     out, cursor = [], None
-    for _ in range(10):
-        p = dict(params, limit=100, oddID=f"{SPREAD_ID},{TOTAL_ID}", includeOpposingOdds='false')
+    while len(out) < room:
+        p = dict(params, limit=min(100, room - len(out)), oddID=f"{SPREAD_ID},{TOTAL_ID}", includeOpposingOdds='false')
         if cursor:
             p['cursor'] = cursor
         js = requests.get(f"{API}/events", headers=headers(), params=p, timeout=60).json()
@@ -161,9 +163,13 @@ def run(cur, T):
         ids = sorted({known[g] for g in missing if g in known})
         if not ids:
             print("Missing games aren't listed on SGO; nothing to request."); return
-        events = fetch({'eventIDs': ','.join(ids)})
-    else:
-        events = fetch({'leagueID': 'NCAAB', 'oddsAvailable': 'true'})
+        params, expect = {'eventIDs': ','.join(ids)}, len(ids)
+    else:                                                # whole slate, plus some room for games on other days
+        params, expect = {'leagueID': 'NCAAB', 'oddsAvailable': 'true'}, int(len(games) * 1.25) + 10
+    room = MONTHLY_LIMIT - used
+    if expect > room:
+        print(f"::warning::SGO pull could need {expect} events but only {room} are left this month; skipping"); return
+    events = fetch(params, room)
     print(f"SGO returned {len(events)} events")
     df = match(events, games, T.CURRENT_SEASON)
     if df.empty:
